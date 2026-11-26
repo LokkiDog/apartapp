@@ -164,6 +164,47 @@ describe.skipIf(!url)('guest publications PostgreSQL', () => {
       await sites.savePublicSiteSettings(actor, original)
     }
   })
+  it('serves independent template photos only for their published site and restores each default separately', async ({ onTestFinished }) => {
+    vi.stubEnv('CRM_BRAND', 'aparts')
+    onTestFinished(() => vi.unstubAllEnvs())
+    const sites = await import('../server/modules/publication/public-site.service')
+    const origin = 'https://public.example.test'
+    const original = (await sites.getPublicSiteSettings(actor)).settings
+    const png = await sharp({ create: { width: 120, height: 40, channels: 3, background: '#c0ffee' } }).png().withMetadata().toBuffer()
+    const upload = { data: png, type: 'image/png' }
+    try {
+      await expect(sites.setSitePhoto({ ...actor, roles: ['manager'] }, 'hero', upload)).rejects.toMatchObject({ statusCode: 403 })
+      await expect(sites.setSitePhoto(actor, 'hero', { data: png, type: 'image/jpeg' })).rejects.toMatchObject({ statusCode: 400 })
+      const { photoUrl: heroPhotoUrl } = await sites.setSitePhoto(actor, 'hero', upload)
+      expect(heroPhotoUrl).toMatch(/^\/api\/public-site\/hero-photo\?v=/)
+      expect((await sites.getPublicSiteSettings(actor)).heroPhotoUrl).toBe(heroPhotoUrl)
+      expect(await sharp(await sites.settingsSitePhoto(actor, 'hero')).metadata()).toMatchObject({ format: 'webp', width: 120, height: 40 })
+      expect((await sites.publicSiteInfo(origin)).heroPhoto).toMatch(/^\/api\/catalogue\/hero-photo\?v=/)
+      expect(await sites.publicSitePhoto(origin, 'hero')).toEqual(await sites.settingsSitePhoto(actor, 'hero'))
+      await expect(sites.publicSitePhoto('https://other.example.test', 'hero')).rejects.toMatchObject({ statusCode: 404 })
+      await expect(sites.settingsSitePhoto({ ...actor, organizationId: foreignOrganization }, 'hero')).rejects.toMatchObject({ statusCode: 404 })
+      await sites.savePublicSiteSettings(actor, { ...original, enabled: false })
+      await expect(sites.publicSitePhoto(origin, 'hero')).rejects.toMatchObject({ statusCode: 404 })
+      await sites.savePublicSiteSettings(actor, original)
+      expect((await sites.getPublicSiteSettings(actor)).heroPhotoUrl).toBe(heroPhotoUrl)
+      const footerPng = await sharp({ create: { width: 140, height: 55, channels: 3, background: '#226644' } }).png().toBuffer()
+      const { photoUrl: footerPhotoUrl } = await sites.setSitePhoto(actor, 'footer', { data: footerPng, type: 'image/png' })
+      expect(footerPhotoUrl).toMatch(/^\/api\/public-site\/footer-photo\?v=/)
+      expect((await sites.getPublicSiteSettings(actor)).heroPhotoUrl).toBe(heroPhotoUrl)
+      await sites.setSitePhoto(actor, 'hero', null)
+      const updatedSite = await sites.publicSiteInfo(origin)
+      expect(updatedSite.heroPhoto).toBeUndefined()
+      expect(updatedSite.footerPhoto).toMatch(/^\/api\/catalogue\/footer-photo\?v=/)
+      expect(await sharp(await sites.publicSitePhoto(origin, 'footer')).metadata()).toMatchObject({ width: 140, height: 55 })
+      await sites.setSitePhoto(actor, 'footer', null)
+      await expect(sites.publicSitePhoto(origin, 'footer')).rejects.toMatchObject({ statusCode: 404 })
+      await expect(sites.publicSitePhoto(origin, 'hero')).rejects.toMatchObject({ statusCode: 404 })
+    } finally {
+      await sites.setSitePhoto(actor, 'hero', null)
+      await sites.setSitePhoto(actor, 'footer', null)
+      await sites.savePublicSiteSettings(actor, original)
+    }
+  })
   it('publishes client sites only in MagicMop and isolates apartments with the same slug', async ({ onTestFinished }) => {
     onTestFinished(() => vi.unstubAllEnvs())
     const sites = await import('../server/modules/publication/public-site.service')
@@ -206,6 +247,7 @@ describe.skipIf(!url)('guest publications PostgreSQL', () => {
     await expect(sites.savePublicSiteSettings(a.principal, a.settings)).rejects.toMatchObject({ statusCode: 404 })
     vi.stubEnv('CRM_BRAND', 'magicmop')
     const draftSite = await sites.savePublicSiteSettings(a.principal, a.settings)
+    expect(draftSite.settings.template).toBe('classic')
     const url = draftSite.settings.websiteUrl
     expect(url).toBe('https://villa-rosa.sites.magicmopcrm.com')
     await expect(sites.publicSiteInfo(url)).rejects.toMatchObject({ statusCode: 404 })
@@ -220,10 +262,10 @@ describe.skipIf(!url)('guest publications PostgreSQL', () => {
       })
       await expect(sites.savePublicSiteSettings(site.principal, { ...site.settings, enabled: true, contactKinds: [] }))
         .rejects.toMatchObject({ data: { code: 'SITE_WHATSAPP_REQUIRED' } })
-      const { settings, addressLocked } = await sites.savePublicSiteSettings(site.principal, { ...site.settings, enabled: true })
+      const { settings, addressLocked } = await sites.savePublicSiteSettings(site.principal, { ...site.settings, enabled: true, template: 'classic' })
       expect(addressLocked).toBe(true)
       expect(await sites.publicSiteInfo(settings.websiteUrl)).toMatchObject({
-        branding: { title: site.settings.title, accent: 'blue' }, whatsapp: site.number
+        branding: { title: site.settings.title, accent: 'blue', template: 'classic' }, whatsapp: site.number
       })
       expect(await detail(event(settings.websiteUrl))).toMatchObject({
         title: site.settings.title, photos: [{ id: site.photo }]

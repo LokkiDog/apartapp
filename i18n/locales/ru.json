@@ -1649,6 +1649,28 @@
     "shortAddress": "Короткий адрес",
     "siteName": "Название сайта",
     "accent": "Цвет оформления",
+    "template": "Шаблон сайта",
+    "templates": {
+      "classic": "Классический"
+    },
+    "templateSelected": "Выбран",
+    "photos": "Фото шаблона",
+    "photoSlots": {
+      "hero": "Первый экран",
+      "footer": "Подвал сайта"
+    },
+    "photoMountains": {
+      "hero": "На главной будет панорама гор.",
+      "footer": "Внизу сайта будет панорама Пирина."
+    },
+    "photoEmpty": "Будет фон шаблона.",
+    "photoUpload": "Загрузить фото",
+    "photoReplace": "Заменить фото",
+    "photoResetAction": "Вернуть оформление по умолчанию",
+    "photoResetTitle": "Вернуть фон по умолчанию?",
+    "photoHelp": "JPG, PNG или WebP до 8 МБ. Фото сохраняется сразу.",
+    "photoSaved": "Фото сохранено",
+    "photoReset": "Возвращено оформление по умолчанию",
     "copyAddress": "Скопировать адрес",
     "publish": "Опубликовать",
     "unpublish": "Снять с публикации",

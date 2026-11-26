@@ -36,8 +36,14 @@ export const websiteUrlSchema = z.string().trim().max(300).transform((value, ctx
   } catch { ctx.addIssue({ code: 'custom', message: 'Укажите адрес сайта без пути' }); return z.NEVER }
 })
 export const publicSiteZone = 'sites.magicmopcrm.com'
+export const publicSitePhotoSlots = ['hero', 'footer'] as const
+export type PublicSitePhotoSlot = typeof publicSitePhotoSlots[number]
+export const publicSitePhotoMaxBytes = 8 * 1024 * 1024
 export const publicSiteColors = ['gold', 'blue', 'rose', 'green'] as const
 export type PublicSiteColor = typeof publicSiteColors[number]
+export const publicSiteTemplates = ['classic'] as const
+export type PublicSiteTemplate = typeof publicSiteTemplates[number]
+export const defaultPublicSiteTemplate: PublicSiteTemplate = 'classic'
 const reservedSiteNames = new Set(['admin', 'api', 'aparts', 'app', 'crm', 'mail', 'sites', 'support', 'www'])
 export const publicSiteSlugSchema = z.string().trim().toLowerCase().refine(value =>
   value === '' || (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 63 && !reservedSiteNames.has(value)),
@@ -49,6 +55,7 @@ export const publicSiteInputSchema = z.object({
   title: z.string().trim().max(100).default(''),
   description: z.string().trim().max(1000).default(''),
   accent: z.enum(publicSiteColors).default('gold'),
+  template: z.enum(publicSiteTemplates).default(defaultPublicSiteTemplate),
   hostUserId: z.string().uuid().nullable(),
   hostDescription: publicBioSchema.default(emptyPublicBio),
   contactKinds: z.array(z.enum(publicContactKinds)).max(publicContactKinds.length).default([])
@@ -58,8 +65,9 @@ export const publicSiteInputSchema = z.object({
 export type PublicSiteInput = z.infer<typeof publicSiteInputSchema>
 export type PublicSite = {
   websiteUrl: string; hostName: string; whatsapp: string; hostPhoto: string; hostDescription: PublicBio
+  heroPhoto?: string; footerPhoto?: string
   phone?: string; socials?: SocialContact[]
-  branding?: { title: string; description: string; accent: PublicSiteColor }
+  branding?: { title: string; description: string; accent: PublicSiteColor; template?: PublicSiteTemplate }
 }
 export type OwnProfile = { currency: import('./currency').Currency; name: string; phone: string; socials: SocialContact[]; hasPhoto: boolean; photoVersion: string }
-export type PublicSiteSettings = { settings: PublicSiteInput; addressLocked: boolean; profiles: Array<{ id: string; name: string; phone: string; socials: SocialContact[]; hasPhoto: boolean }> }
+export type PublicSiteSettings = { settings: PublicSiteInput; addressLocked: boolean; heroPhotoUrl: string; footerPhotoUrl: string; profiles: Array<{ id: string; name: string; phone: string; socials: SocialContact[]; hasPhoto: boolean }> }

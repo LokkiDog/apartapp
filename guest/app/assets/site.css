@@ -263,7 +263,7 @@ section[id] {
   max-width:320px;
   height:auto;
   aspect-ratio:1;
-  object-fit:contain;
+  object-fit:cover;
   border-radius:16px;
 }
 .host-section h2 {
@@ -659,18 +659,18 @@ html:has(.photo-viewer[open]) {
 }
 
 /* The landscape continues behind the footer, with a fade into either theme. */
-.site-bottom {
+.site-bottom--landscape {
   --gold:#bfa46f;
   padding-top:clamp(160px,20vw,300px);
   margin-top:-48px;
   background-image:
     linear-gradient(to bottom,var(--surface) 0%,color-mix(in srgb,var(--surface) 75%,transparent) 30%,rgba(5,18,12,.15) 60%,rgba(5,18,12,.88) 100%),
-    url('/images/pirin-forest-reference.webp');
+    var(--footer-photo, url('/images/pirin-forest-reference.webp'));
   background-size:cover;
   background-position:center bottom;
   background-repeat:no-repeat;
 }
-.site-bottom .site-footer {
+.site-bottom--landscape .site-footer {
   position:relative;
   border-top:0;
   color:#eee9dd;
@@ -779,17 +779,17 @@ html:has(.apartment-enquiry-dialog[open]) { overflow:hidden; }
 }
 :root[data-site-accent] .header-actions { flex-shrink:0; }
 
-.hero--client {
+:root[data-site-template='classic'] .hero--client {
   min-height:0;
   background:var(--surface);
   border-block-end:1px solid var(--line);
 }
-.hero--client::after { content:none; }
-.hero--client .hero-copy {
+:root[data-site-template='classic'] .hero--client::after { content:none; }
+:root[data-site-template='classic'] .hero--client .hero-copy {
   justify-content:center;
   padding-block:clamp(32px,7vw,96px);
   color:var(--ink);
   text-shadow:none;
   overflow-wrap:anywhere;
 }
-.hero--client h1 { color:var(--gold); }
+:root[data-site-template='classic'] .hero--client h1 { color:var(--gold); }

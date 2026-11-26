@@ -5,6 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import Home from '../guest/app/pages/index.vue'
 import Detail from '../guest/app/pages/apartments/[slug].vue'
 import Header from '../guest/app/components/SiteHeader.vue'
+import Hero from '../guest/app/components/SiteHero.vue'
 import ApartmentCard from '../guest/app/components/ApartmentCard.vue'
 import { apartment } from './guest-catalogue-fixtures'
 import { ru } from '../guest/app/content/ru'
@@ -12,12 +13,14 @@ import { en } from '../guest/app/content/en'
 import { he } from '../guest/app/content/he'
 import { bg } from '../guest/app/content/bg'
 import { localizedGuestPath, type GuestLocale } from '../guest/shared/locale'
+import type { PublicSite } from '../guest/shared/public-site'
 const Link = defineComponent({ props: ['to'], template: '<a :href="to"><slot /></a>' })
 const items = ref([apartment('a'), apartment('b'), apartment('c'), apartment('d')])
 const detailApartment = ref(apartment('a'))
 const status = ref('success')
 const error = ref<Error | null>(null)
 const locale = ref<GuestLocale>('ru')
+const heroSettings = ref<Pick<PublicSite, 'heroPhoto' | 'branding'>>({})
 const refresh = vi.fn()
 const wrappers: ReturnType<typeof mount>[] = []
 async function page(component: Component = Home) {
@@ -30,10 +33,10 @@ async function page(component: Component = Home) {
 beforeEach(() => {
   items.value = [apartment('a'), apartment('b'), apartment('c'), apartment('d')]
   detailApartment.value = apartment('a')
-  status.value = 'success'; error.value = null; locale.value = 'ru'; refresh.mockReset()
+  status.value = 'success'; error.value = null; locale.value = 'ru'; heroSettings.value = {}; refresh.mockReset()
   vi.stubGlobal('useSite', () => ({
     copy: computed(() => ({ ru, en, he, bg })[locale.value]), locale,
-    branding: ref(undefined),
+    settings: heroSettings, branding: computed(() => heroSettings.value.branding),
     isRtl: computed(() => locale.value === 'he'),
     localePath: (path: string) => localizedGuestPath(path, locale.value, true),
     pageUrl: (path = '/') => `https://example.test${localizedGuestPath(path, locale.value)}`,
@@ -48,6 +51,23 @@ beforeEach(() => {
   for (const [key, value] of Object.entries({ computed, ref, watch, useTemplateRef, onBeforeUnmount })) vi.stubGlobal(key, value)
 })
 afterEach(() => { wrappers.forEach(wrapper => wrapper.unmount()); wrappers.length = 0; vi.unstubAllGlobals() })
+it('shows the uploaded homepage photo and preserves each site’s own default when it is absent', async () => {
+  const wrapper = mount(Hero)
+  wrappers.push(wrapper)
+  const mountains = '/images/bansko-panorama-reference.webp'
+  expect(wrapper.get('img').attributes('src')).toBe(mountains)
+
+  const heroPhoto = '/api/catalogue/hero-photo?v=cover'
+  heroSettings.value = { heroPhoto }
+  await flushPromises()
+  expect(wrapper.get('img').attributes('src')).toBe(heroPhoto)
+  await wrapper.get('img').trigger('error')
+  expect(wrapper.get('img').attributes('src')).toBe(mountains)
+
+  heroSettings.value = { branding: { title: 'Villa Rosa', description: '', accent: 'gold' } }
+  await flushPromises()
+  expect(wrapper.find('img').exists()).toBe(false)
+})
 it.each([0, 1, 3, 5])('shows at most three apartments in catalogue order when %i are published', async count => {
   items.value = Array.from({ length: count }, (_, index) => apartment(`apt-${index}`))
   const wrapper = await page()

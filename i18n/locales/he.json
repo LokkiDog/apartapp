@@ -1649,6 +1649,28 @@
     "shortAddress": "כתובת קצרה",
     "siteName": "שם האתר",
     "accent": "צבע הדגשה",
+    "template": "תבנית האתר",
+    "templates": {
+      "classic": "קלאסית"
+    },
+    "templateSelected": "נבחרה",
+    "photos": "תמונות התבנית",
+    "photoSlots": {
+      "hero": "המסך הראשון",
+      "footer": "תחתית האתר"
+    },
+    "photoMountains": {
+      "hero": "בדף הבית תוצג תמונת ההרים הפנורמית.",
+      "footer": "בתחתית האתר תוצג תמונת הרי פירין."
+    },
+    "photoEmpty": "יוצג הרקע של התבנית.",
+    "photoUpload": "העלאת תמונה",
+    "photoReplace": "החלפת תמונה",
+    "photoResetAction": "שחזור ברירת מחדל",
+    "photoResetTitle": "לשחזר את רקע ברירת המחדל?",
+    "photoHelp": "JPG, PNG או WebP עד 8 מ״ב. התמונה נשמרת מיד.",
+    "photoSaved": "התמונה נשמרה",
+    "photoReset": "ברירת המחדל שוחזרה",
     "copyAddress": "העתקת כתובת",
     "publish": "פרסום",
     "unpublish": "ביטול פרסום",

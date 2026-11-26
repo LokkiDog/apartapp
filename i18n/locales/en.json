@@ -1649,6 +1649,28 @@
     "shortAddress": "Short address",
     "siteName": "Site name",
     "accent": "Accent colour",
+    "template": "Website template",
+    "templates": {
+      "classic": "Classic"
+    },
+    "templateSelected": "Selected",
+    "photos": "Template photos",
+    "photoSlots": {
+      "hero": "First screen",
+      "footer": "Site footer"
+    },
+    "photoMountains": {
+      "hero": "The homepage will show the mountain panorama.",
+      "footer": "The footer will show the Pirin mountain panorama."
+    },
+    "photoEmpty": "The template background will be used.",
+    "photoUpload": "Upload photo",
+    "photoReplace": "Replace photo",
+    "photoResetAction": "Restore default",
+    "photoResetTitle": "Restore the default background?",
+    "photoHelp": "JPG, PNG or WebP up to 8 MB. The photo saves immediately.",
+    "photoSaved": "Photo saved",
+    "photoReset": "Default restored",
     "copyAddress": "Copy address",
     "publish": "Publish",
     "unpublish": "Unpublish",
