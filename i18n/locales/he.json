@@ -1394,10 +1394,6 @@
     }
   },
   "operations": {
-    "legacyDesign": "חזרה לעיצוב הקודם",
-    "newDesign": "ניסיון העיצוב החדש",
-    "closeBanner": "סגירת הצעת העיצוב",
-    "designMenu": "עיצוב דף הבית",
     "loading": "טעינת דף הבית",
     "loadError": "לא ניתן לטעון את הסיכום",
     "retry": "ניסיון חוזר",
@@ -1671,6 +1667,47 @@
     "invalidPhone": "יש להזין מספר טלפון בינלאומי"
   },
   "siteSettings": {
+    "unavailable": "פרסום אתרים זמין ב־MagicMop.",
+    "shortAddress": "כתובת קצרה",
+    "siteName": "שם האתר",
+    "accent": "צבע הדגשה",
+    "template": "תבנית האתר",
+    "templates": {
+      "classic": "קלאסית"
+    },
+    "templateSelected": "נבחרה",
+    "photos": "תמונות התבנית",
+    "photoSlots": {
+      "hero": "המסך הראשון",
+      "footer": "תחתית האתר"
+    },
+    "photoMountains": {
+      "hero": "בדף הבית תוצג תמונת ההרים הפנורמית.",
+      "footer": "בתחתית האתר תוצג תמונת הרי פירין."
+    },
+    "photoEmpty": "יוצג הרקע של התבנית.",
+    "photoUpload": "העלאת תמונה",
+    "photoReplace": "החלפת תמונה",
+    "photoResetAction": "שחזור ברירת מחדל",
+    "photoResetTitle": "לשחזר את רקע ברירת המחדל?",
+    "photoHelp": "JPG, PNG או WebP עד 8 מ״ב. התמונה נשמרת מיד.",
+    "photoSaved": "התמונה נשמרה",
+    "photoReset": "ברירת המחדל שוחזרה",
+    "copyAddress": "העתקת כתובת",
+    "publish": "פרסום",
+    "unpublish": "ביטול פרסום",
+    "addressLocked": "הכתובת קבועה לאחר הפרסום.",
+    "addressUnavailable": "הכתובת כבר בשימוש.",
+    "detailsRequired": "יש להזין כתובת קצרה ושם לאתר.",
+    "whatsappRequired": "יש להוסיף WhatsApp לפרופיל ולבחור בו כאמצעי קשר באתר.",
+    "apartmentRequired": "יש לפרסם לפחות נכס אחד עם תמונה.",
+    "invalidSlug": "יש להשתמש באותיות לטיניות, בספרות ובמקפים ולבחור שם פנוי.",
+    "colors": {
+      "gold": "זהב",
+      "blue": "כחול",
+      "rose": "ורוד",
+      "green": "ירוק"
+    },
     "hostSection": "פרופיל באתר",
     "contacts": "פרטי קשר באתר",
     "noContacts": "עדיין אין פרטי קשר בפרופיל זה.",

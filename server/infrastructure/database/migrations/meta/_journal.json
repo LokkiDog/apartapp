@@ -495,15 +495,43 @@
     {
       "idx": 70,
       "version": "7",
-      "when": 1795651200000,
-      "tag": "0070_specialist_expenses",
+      "when": 1792960000023,
+      "tag": "0070_managed_public_sites",
       "breakpoints": true
     },
     {
       "idx": 71,
       "version": "7",
+      "when": 1792960000024,
+      "tag": "0071_public_site_template",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1792960000025,
+      "tag": "0072_public_site_hero_photo",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1792960000026,
+      "tag": "0073_public_site_footer_photo",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795651200000,
+      "tag": "0074_specialist_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
       "when": 1795651200001,
-      "tag": "0071_specialist_expense_apartments",
+      "tag": "0075_specialist_expense_apartments",
       "breakpoints": true
     }
   ]

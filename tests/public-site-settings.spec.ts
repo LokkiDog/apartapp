@@ -21,6 +21,11 @@ it('validates social contacts while the user is still typing and publishes only 
   expect(socialContactSchema.parse({ platform: 'instagram', value: 'https://example.test/host' }).value).toBe('https://example.test/host')
   expect(socialContactSchema.safeParse({ platform: 'whatsapp', value: 'https://example.test' }).success).toBe(false)
 })
+it('defaults older site settings to the classic template and rejects unknown templates', () => {
+  const draft = { enabled: false, hostUserId: null }
+  expect(publicSiteInputSchema.parse(draft).template).toBe('classic')
+  expect(publicSiteInputSchema.safeParse({ ...draft, template: 'unknown' }).success).toBe(false)
+})
 it('selects the request origin behind Nginx and never trusts a visitor supplied site query', async () => {
   const request = new IncomingMessage(new Socket()); request.url = '/sitemap.xml?site=https://foreign.test'; request.headers = { host: 'guest:3001', 'x-forwarded-host': 'public.example.test', 'x-forwarded-proto': 'https' }
   const event = createEvent(request, new ServerResponse(request))
