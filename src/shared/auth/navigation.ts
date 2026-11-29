@@ -1,8 +1,9 @@
+import { canAccessExpenses } from '@contracts/expense'
 import { canAccessWorkSection, usesManagerOnlyNavigation, type SessionUser } from './session'
 
 export type NavItem = { to: string; label: string; icon: string }
 type NavigationGroup = { label: string; items: NavItem[] }
-type NavigationUser = Pick<SessionUser, 'roles' | 'guestsEnabled' | 'messagingEnabled'>
+type NavigationUser = Pick<SessionUser, 'roles' | 'guestsEnabled' | 'messagingEnabled' | 'expensesEnabled'>
 
 export function getCrmNavigation(user: NavigationUser | null | undefined, t: (key: string) => string) {
   const isAdministrator = user?.roles.includes('administrator') ?? false
@@ -15,6 +16,7 @@ export function getCrmNavigation(user: NavigationUser | null | undefined, t: (ke
   const specialistWork = [
     { to: '/work', label: t('nav.cleanings'), icon: 'i-lucide-broom' },
     { to: '/tasks', label: t('work.tasks'), icon: 'i-lucide-clipboard-check' },
+    ...(canAccessExpenses(user) ? [{ to: '/expenses', label: t('nav.expenses'), icon: 'i-lucide-receipt' }] : []),
   ]
   const expenses = {
     to: '/expenses',

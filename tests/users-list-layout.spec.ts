@@ -5,13 +5,14 @@ const page = readFileSync('src/pages/settings/UsersSettingsPage.vue', 'utf8')
 const styles = readFileSync('src/app/styles/main.css', 'utf8')
 
 describe('users list row layout', () => {
-  it('keeps identity, roles, status, and one menu in a stable order without an avatar', () => {
+  it('keeps the compact row and exposes a link to each user’s settings', () => {
     const row = page.slice(page.indexOf('<div v-else-if="visibleUsers.length"'), page.indexOf('<EmptyState'))
 
     expect(row).toContain('class="user-list-row__identity"')
     expect(row).toContain('class="user-list-row__roles"')
     expect(row).toContain('class="user-list-row__status"')
-    expect(row).toContain('<UDropdownMenu v-if="userMenuItems(member).length"')
+    expect(row).toContain(':to="`/settings/users/${member.id}`"')
+    expect(row).not.toContain('<UDropdownMenu')
     expect(row).not.toContain('<UAvatar')
     expect(row).not.toContain('<UCheckbox')
     expect(row).not.toContain('i-lucide-archive"')
@@ -42,12 +43,5 @@ describe('users list row layout', () => {
     expect(styles).toContain('.user-list-row__name {\n  display: flex;\n  min-width: 0;\n  align-items: baseline;\n  flex-wrap: nowrap;\n  white-space: nowrap;')
     expect(styles).toContain('.user-list-row__name-text {\n  min-width: 0;\n  flex: 1 1 auto;')
     expect(styles).toContain('.user-list-row__vika-letter {\n  color: #b63843;\n  font-weight: 800;')
-  })
-
-  it('builds context-aware actions in the common menu', () => {
-    expect(page).toContain("label: t('users.archiveAction'), icon: 'i-lucide-archive'")
-    expect(page).toContain("label: t('users.vikaAccount'), icon: 'i-lucide-star', type: 'checkbox'")
-    expect(page).toContain("label: resendLabel(member), icon: resendWait(member)")
-    expect(page).toContain("if (member.status === 'archived')")
   })
 })

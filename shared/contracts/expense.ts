@@ -4,6 +4,19 @@ import { z } from 'zod'
 const expenseAmountSchema = z.coerce.number().finite('Укажите сумму').positive('Сумма должна быть больше нуля').max(9_999_999_999.99)
   .transform(value => Number(new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)))
 
+export type ExpenseAccess = { roles: readonly string[]; expensesEnabled?: boolean }
+
+export function canAccessExpenses(user: ExpenseAccess | null | undefined): boolean {
+  return Boolean(user && (user.roles.includes('administrator') || (user.roles.includes('specialist') && user.expensesEnabled)))
+}
+
+export type ExpenseApartment = { id: string; name: string; hotel: { id: string; name: string } }
+
+export const expenseAccessSettingsSchema = z.object({
+  expensesEnabled: z.boolean(),
+  expenseApartmentIds: z.array(z.uuid()).max(10000).nullable().optional()
+}).strict()
+
 export const expenseInputSchema = z.object({
   apartmentId: z.uuid({ error: 'Выберите апартамент' }),
   occurredOn: z.iso.date(),

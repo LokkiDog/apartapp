@@ -1,7 +1,7 @@
 import type { Currency } from '@contracts/currency'
 import type { AppLocale } from '@contracts/crm'
 
-export type SessionUser = { guestsEnabled?: boolean, aiAgentsEnabled?: boolean, messagingEnabled?: boolean, id: string, organizationId: string, isSuperuser?: boolean, inSystem?: boolean, organizationName?: string, organizationStatus?: 'active' | 'blocked', contextRevision?: string, platformSessionId?: string, sessionVersion?: number, name: string, email: string, roles: Array<'administrator' | 'manager' | 'cleaner' | 'specialist'>, locale: AppLocale, currency?: Currency }
+export type SessionUser = { expenseApartmentIds?: string[] | null, expensesEnabled?: boolean, guestsEnabled?: boolean, aiAgentsEnabled?: boolean, messagingEnabled?: boolean, id: string, organizationId: string, isSuperuser?: boolean, inSystem?: boolean, organizationName?: string, organizationStatus?: 'active' | 'blocked', contextRevision?: string, platformSessionId?: string, sessionVersion?: number, name: string, email: string, roles: Array<'administrator' | 'manager' | 'cleaner' | 'specialist'>, locale: AppLocale, currency?: Currency }
 export function canConnectAiAgents(user: SessionUser | null | undefined) {
   return Boolean(user?.aiAgentsEnabled && !user.isSuperuser && !user.inSystem && user.roles.length)
 }
@@ -14,7 +14,7 @@ export function useCurrentUserScope() {
     if (!current) return null
     return JSON.stringify([
       current.id, current.platformSessionId, current.organizationId,
-      current.contextRevision, current.inSystem, current.roles
+      current.contextRevision, current.inSystem, current.roles, current.expensesEnabled, current.expenseApartmentIds
     ])
   })
 }

@@ -73,11 +73,13 @@ const desktopGroups = computed(() => {
 });
 const specialistWork = computed(() => navigation.value.specialistWork);
 const isSpecialistNavigation = computed(() => navigation.value.isSpecialistNavigation);
+const isSettingsItemActive = (to: string) =>
+  route.path === to || route.path.startsWith(`${to}/`);
 const settingsMenuItems = computed(() =>
-  settings.value.map((item) => ({ ...item, exact: true })),
+  settings.value.map((item) => ({ ...item, exact: true, active: isSettingsItemActive(item.to) })),
 );
 const isSettingsPage = computed(() =>
-  settings.value.some((item) => route.path === item.to),
+  settings.value.some((item) => isSettingsItemActive(item.to)),
 );
 
 const mobileGroups = computed(() =>

@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gte, inArray, lt, lte, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or } from 'drizzle-orm'
 import Decimal from 'decimal.js'
 import { db } from '../../infrastructure/database/client'
 import { apartmentManagers, apartments, cleaningProblems, financialEntries, hotels, managerExpenseReportLines, managerExpenseReports } from '../../infrastructure/database/schema'
 import { notifyUsers } from '../../infrastructure/notification/publish'
-import { expenseInputSchema, expenseListQuerySchema, type ExpenseListQuery } from '@contracts/expense'
+import { canAccessExpenses, expenseInputSchema, expenseListQuerySchema, type ExpenseListQuery } from '@contracts/expense'
 import { managerExpenseReportSaveSchema, type managerExpenseCategorySchema } from '@contracts/report'
 import type { Actor } from '../../infrastructure/auth/actor'
 import { canManageApartment, managedApartmentIds, requireRole } from '../../infrastructure/auth/actor'
@@ -217,8 +217,40 @@ function expenseConditions(actor: Actor, query: ExpenseListQuery) {
   return conditions
 }
 
+function requireExpenseAccess(actor: Actor) {
+  if (!canAccessExpenses(actor)) throw createError({ statusCode: 403, statusMessage: 'Недостаточно прав' })
+}
+
+function specialistExpenseConditions(actor: Actor) {
+  return actor.roles.includes('administrator') ? [] : [
+    eq(financialEntries.createdById, actor.id),
+    eq(financialEntries.type, 'manual_expense'),
+    eq(financialEntries.sourceType, 'manual_expense'),
+    isNull(financialEntries.problemId),
+    ...expenseApartmentConditions(actor, financialEntries.apartmentId)
+  ]
+}
+
+function expenseApartmentConditions(actor: Actor, column: typeof financialEntries.apartmentId | typeof apartments.id) {
+  return actor.roles.includes('administrator') || actor.expenseApartmentIds == null ? [] : [inArray(column, actor.expenseApartmentIds)]
+}
+
+function requireExpenseApartment(actor: Actor, apartmentId: string) {
+  if (!actor.roles.includes('administrator') && actor.expenseApartmentIds != null && !actor.expenseApartmentIds.includes(apartmentId)) {
+    throw createError({ statusCode: 404, statusMessage: 'Апартамент не найден' })
+  }
+}
+
+export async function listExpenseApartments(actor: Actor) {
+  requireExpenseAccess(actor)
+  const rows = await db.select({ id: apartments.id, name: apartments.name, hotelId: hotels.id, hotelName: hotels.name })
+    .from(apartments).innerJoin(hotels, eq(apartments.hotelId, hotels.id))
+    .where(and(eq(apartments.organizationId, actor.organizationId), ...expenseApartmentConditions(actor, apartments.id))).orderBy(asc(apartments.name))
+  return rows.map(row => ({ id: row.id, name: row.name, hotel: { id: row.hotelId, name: row.hotelName } }))
+}
+
 export async function listExpenses(actor: Actor, input: unknown) {
-  requireRole(actor, 'administrator')
+  requireExpenseAccess(actor)
   const query = expenseListQuerySchema.parse(input)
   return db.select({
     id: financialEntries.id,
@@ -234,13 +266,14 @@ export async function listExpenses(actor: Actor, input: unknown) {
     .from(financialEntries)
     .innerJoin(apartments, eq(financialEntries.apartmentId, apartments.id))
     .innerJoin(hotels, eq(apartments.hotelId, hotels.id))
-    .where(and(...expenseConditions(actor, query)))
+    .where(and(...expenseConditions(actor, query), ...specialistExpenseConditions(actor)))
     .orderBy(desc(financialEntries.occurredOn), desc(financialEntries.createdAt))
 }
 
 export async function createExpense(actor: Actor, input: unknown) {
-  requireRole(actor, 'administrator')
+  requireExpenseAccess(actor)
   const data = expenseInputSchema.parse(input)
+  requireExpenseApartment(actor, data.apartmentId)
   const entry = await createFinancialEntry({
     organizationId: actor.organizationId,
     apartmentId: data.apartmentId,
@@ -258,10 +291,11 @@ export async function createExpense(actor: Actor, input: unknown) {
 }
 
 export async function updateExpense(actor: Actor, expenseId: string, input: unknown) {
-  requireRole(actor, 'administrator')
+  requireExpenseAccess(actor)
   const data = expenseInputSchema.parse(input)
+  requireExpenseApartment(actor, data.apartmentId)
   const existing = await db.query.financialEntries.findFirst({
-    where: and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense'))
+    where: and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense'), ...specialistExpenseConditions(actor))
   })
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Расход не найден' })
   const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, data.apartmentId), eq(apartments.organizationId, actor.organizationId)) })
@@ -269,15 +303,16 @@ export async function updateExpense(actor: Actor, expenseId: string, input: unkn
   const managerTeamSnapshot = await getManagerTeamSnapshot(actor.organizationId, data.apartmentId)
   const [updated] = await db.update(financialEntries)
     .set({ apartmentId: data.apartmentId, occurredOn: data.occurredOn, amountEur: data.amountEur, description: data.description, managerTeamSnapshot })
-    .where(and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense')))
+    .where(and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense'), ...specialistExpenseConditions(actor)))
     .returning()
-  return updated!
+  if (!updated) throw createError({ statusCode: 404, statusMessage: 'Расход не найден' })
+  return updated
 }
 
 export async function deleteExpense(actor: Actor, expenseId: string) {
-  requireRole(actor, 'administrator')
+  requireExpenseAccess(actor)
   const [deleted] = await db.delete(financialEntries)
-    .where(and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense')))
+    .where(and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense'), ...specialistExpenseConditions(actor)))
     .returning({ id: financialEntries.id })
   if (!deleted) throw createError({ statusCode: 404, statusMessage: 'Расход не найден' })
   return { ok: true }

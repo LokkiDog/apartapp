@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { Apartment } from '#fsd/entities/apartment'
 import { ApartmentSelect } from '#fsd/entities/apartment'
 import { useCurrentUser } from '#fsd/shared/auth'
 import { createFormValidator, formatDate, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
 import { DateInput, DateRangeInput, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, ResponsiveFormDialog } from '#fsd/shared/ui'
 import { useI18n } from 'vue-i18n'
-import { expenseInputSchema } from '@contracts/expense'
+import { canAccessExpenses, expenseInputSchema, type ExpenseApartment } from '@contracts/expense'
 
 type Expense = {
   id: string
@@ -23,7 +22,9 @@ type Expense = {
 const user = useCurrentUser()
 const { t } = useI18n()
 const { formatMoney } = useMoneyFormat()
-if (!user.value?.roles.includes('administrator')) await navigateTo('/')
+// The client auth middleware refreshes permissions before this page is entered.
+// The SSR cookie can still contain the value from before an administrator changed it.
+if (import.meta.client && !canAccessExpenses(user.value)) await navigateTo('/')
 
 function iso(date: Date) {
   const pad = (value: number) => String(value).padStart(2, '0')
@@ -47,9 +48,9 @@ const validate = createFormValidator(expenseInputSchema, t)
 
 onMounted(() => { hydrated.value = true })
 
-const { data: apartments } = await useAsyncData('expenses-apartments', () => user.value ? $fetch<Apartment[]>('/api/apartments') : Promise.resolve([]), { server: false, default: () => [], watch: [user] })
+const { data: apartments } = await useAsyncData('expenses-apartments', () => canAccessExpenses(user.value) ? $fetch<ExpenseApartment[]>('/api/expenses/apartments') : Promise.resolve([]), { server: false, default: () => [], watch: [user] })
 const { data: expenses, status, refresh } = await useAsyncData('expenses', () => {
-  if (!user.value?.roles.includes('administrator')) return Promise.resolve([] as Expense[])
+  if (!canAccessExpenses(user.value)) return Promise.resolve([] as Expense[])
   return $fetch<Expense[]>('/api/expenses', { query: { from: from.value, to: to.value, ...(apartmentId.value !== 'all' ? { apartmentId: apartmentId.value } : {}) } })
 }, { server: false, default: () => [], watch: [user, from, to, apartmentId] })
 

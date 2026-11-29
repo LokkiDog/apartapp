@@ -72,6 +72,8 @@ export const users = pgTable('users', {
   status: userStatusEnum('status').notNull().default('invited'),
   isSuperuser: boolean('is_superuser').notNull().default(false),
   isVika: boolean('is_vika').notNull().default(false),
+  expensesEnabled: boolean('expenses_enabled').notNull().default(false),
+  expenseApartmentIds: uuid('expense_apartment_ids').array(),
   ...timestamps
 }, table => [
   uniqueIndex('users_email_unique').on(sql`lower(trim(${table.email}))`),

@@ -20,7 +20,6 @@ describe('Vika booking filter', () => {
   it('filters stays through the Vika apartment-manager assignment only for administrators', () => {
     const service = readFileSync('server/modules/stay/stay.service.ts', 'utf8')
     const page = readFileSync('src/pages/calendar/CalendarPage.vue', 'utf8')
-    const users = readFileSync('src/pages/settings/UsersSettingsPage.vue', 'utf8')
 
     expect(service).toContain('if (query.onlyVika)')
     expect(service).toContain("requireRole(actor, 'administrator')")
@@ -28,7 +27,5 @@ describe('Vika booking filter', () => {
     expect(service).toContain('eq(users.isVika, true)')
     expect(page).toContain("onlyVika: true")
     expect(page).toContain("t('calendar.onlyVika')")
-    expect(users).toContain("t('users.vikaAccount')")
-    expect(users).toContain('vikaPendingId')
   })
 })

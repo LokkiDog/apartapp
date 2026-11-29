@@ -16,6 +16,8 @@ export interface Actor {
   roles: UserRole[]
   locale: 'ru' | 'en' | 'he'
   currency?: Currency
+  expenseApartmentIds?: string[] | null
+  expensesEnabled?: boolean
   isSuperuser?: boolean
   inSystem?: boolean
   organizationName?: string

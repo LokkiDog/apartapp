@@ -31,6 +31,7 @@ export async function requirePrincipal(event: Event, renew = true): Promise<Acto
     id: user.id, organizationId: organization?.id ?? user.organizationId,
     email: user.email, name: user.name, locale: user.locale, currency: user.currency,
     roles: user.isSuperuser ? (inSystem ? [] : ['administrator']) : user.roles,
+    expensesEnabled: user.expensesEnabled, expenseApartmentIds: user.expenseApartmentIds,
     isSuperuser: user.isSuperuser, inSystem, organizationName: organization?.name,
     guestsEnabled: organization?.status === 'active' && organization.guestsEnabled,
     aiAgentsEnabled: organization?.status === 'active' && organization.aiAgentsEnabled,
