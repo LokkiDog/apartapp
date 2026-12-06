@@ -1314,15 +1314,11 @@
   "changelog": {
     "description": "העדכונים ב־{brand}, לפי גרסאות.",
     "version": "גרסה {version}",
-    "prepared": "הוכן בתאריך",
-    "status": {
-      "upcoming": "בקרוב",
-      "released": "פורסם"
-    },
     "titles": {
       "accountAndWork": "פרופיל, אבטחה וכלי עבודה",
       "unifiedInterface": "ממשק אחיד ב־{brand}",
-      "guestAndApartments": "אתר לאורחים וניהול דירות"
+      "guestAndApartments": "אתר לאורחים וניהול דירות",
+      "dialogsPhotosAndPasswordReset": "כרטיסים, תמונות ושחזור סיסמה"
     },
     "groups": {
       "added": "נוסף",
@@ -1353,7 +1349,10 @@
       "catalogueSearch": "{highlight}: נוספו מפת אתר, robots.txt וקישורים לגרסאות השפה של העמודים עבור מנועי חיפוש.",
       "publicationValidation": "{highlight} מציגה שגיאות בשדות חובה, יוצרת כתובת קריאה ומטפלת בכתובות תפוסות. פרסום דורש תמונות; מחיקת התמונה האחרונה מסתירה את הדירה.",
       "publicationPrivacy": "{highlight} אינן נגישות לאחר ביטול הפרסום; מטמון ציבורי מושבת. דירות בארכיון ודירות לא פעילות אינן נכללות בקטלוג.",
-      "publicSiteSettings": "{highlight}: כתובת האתר ופרופיל איש הקשר נבחרים בהגדרות האתר. התמונה, הטלפון והתיאורים בארבע שפות נערכים בפרופיל, ללא צורך בבנייה מחדש של האתר."
+      "publicSiteSettings": "{highlight}: כתובת האתר ופרופיל איש הקשר נבחרים בהגדרות האתר. התמונה, הטלפון והתיאורים בארבע שפות נערכים בפרופיל, ללא צורך בבנייה מחדש של האתר.",
+      "centeredWorkDialogs": "{highlight} נפתחים במרכז כשהחלון ברוחב 640 פיקסלים ומעלה. בחלון צר יותר הם נפתחים מהצד.",
+      "attachmentPhotoViewer": "{highlight} נפתחות במסך מלא בתוך ה-CRM. לחצו על תמונה ממוזערת כדי לפתוח אותה. לסגירה לחצו על כפתור הסגירה, החליקו מטה או הקישו Esc.",
+      "adminPasswordReset": "{highlight}. מנהלי מערכת יכולים לשלוח קישור לאיפוס סיסמה בדוא״ל למשתמש פעיל מתפריט כרטיס המשתמש. הקישור תקף למשך 24 שעות."
     },
     "highlights": {
       "profile": "פרופיל אישי",
@@ -1379,7 +1378,10 @@
       "catalogueSearch": "איתור אתר האורחים",
       "publicationValidation": "בדיקת פרסום",
       "publicationPrivacy": "מודעות ותמונות שהוסתרו",
-      "publicSiteSettings": "הגדרות האתר ב-CRM"
+      "publicSiteSettings": "הגדרות האתר ב-CRM",
+      "centeredWorkDialogs": "כרטיסי הזמנות ותקלות וטפסים מותאמי מסך",
+      "attachmentPhotoViewer": "תמונות המצורפות למשימות ולתקלות",
+      "adminPasswordReset": "שחזור סיסמה מכרטיס המשתמש"
     }
   },
   "releaseAnnouncement": {

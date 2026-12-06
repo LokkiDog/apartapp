@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { UModal, USlideover } from '#components'
+import type { SlideoverProps } from '@nuxt/ui'
 import type { VNode } from 'vue'
+import { computed, onMounted, ref, resolveComponent, watch } from 'vue'
 
 withDefaults(defineProps<{
   title: string
@@ -8,6 +9,7 @@ withDefaults(defineProps<{
   dismissible?: boolean
   modal?: boolean
   overlay?: boolean
+  slideoverUi?: SlideoverProps['ui']
 }>(), { dismissible: true, modal: true, overlay: true })
 
 defineSlots<{
@@ -16,32 +18,37 @@ defineSlots<{
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
-const desktop = ref(false)
-const desktopQuery = '(min-width: 1024px)'
+const ready = ref(false)
+const centered = ref(false)
+const centeredQuery = '(min-width: 640px)'
 
 function selectPresentation() {
-  desktop.value = window.matchMedia(desktopQuery).matches
+  centered.value = window.matchMedia(centeredQuery).matches
 }
 
 onMounted(() => {
   if (open.value) selectPresentation()
+  ready.value = true
 })
 
 watch(open, (isOpen) => {
-  if (isOpen && import.meta.client) selectPresentation()
+  if (isOpen && ready.value) selectPresentation()
 })
 
-const dialog = computed(() => desktop.value ? UModal : USlideover)
-const desktopUi = {
+const modalComponent = resolveComponent('UModal')
+const slideoverComponent = resolveComponent('USlideover')
+const dialog = computed(() => centered.value ? modalComponent : slideoverComponent)
+const centeredUi = {
   content: 'max-h-[calc(100dvh-2rem)] max-w-lg overflow-hidden',
   header: 'shrink-0',
-  body: 'min-h-0 overscroll-contain',
+  body: 'min-h-0 overflow-y-auto overscroll-contain',
   footer: 'shrink-0'
 }
 </script>
 
 <template>
   <component
+    v-if="ready"
     :is="dialog"
     v-model:open="open"
     :title="title"
@@ -49,7 +56,7 @@ const desktopUi = {
     :dismissible="dismissible"
     :modal="modal"
     :overlay="overlay"
-    :ui="desktop ? desktopUi : undefined"
+    :ui="centered ? centeredUi : slideoverUi"
   >
     <template #body="slotProps">
       <slot name="body" v-bind="slotProps" />

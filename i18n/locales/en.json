@@ -1314,15 +1314,11 @@
   "changelog": {
     "description": "{brand} updates, organized by version.",
     "version": "Version {version}",
-    "prepared": "Prepared",
-    "status": {
-      "upcoming": "Upcoming release",
-      "released": "Released"
-    },
     "titles": {
       "accountAndWork": "Profile, security and work tools",
       "unifiedInterface": "A consistent {brand} interface",
-      "guestAndApartments": "Guest website and apartment management"
+      "guestAndApartments": "Guest website and apartment management",
+      "dialogsPhotosAndPasswordReset": "Cards, photos and password recovery"
     },
     "groups": {
       "added": "Added",
@@ -1353,7 +1349,10 @@
       "catalogueSearch": "{highlight}: added a sitemap, robots.txt and links to alternate language versions for search engines.",
       "publicationValidation": "{highlight} shows required-field errors, generates readable page addresses and handles address conflicts. Publishing requires photos; deleting the last photo hides the listing.",
       "publicationPrivacy": "{highlight} become inaccessible when unpublished; public caching is disabled. Archived and inactive apartments are excluded from the catalogue.",
-      "publicSiteSettings": "{highlight}: select the address and contact profile in Website settings. Edit the photo, phone and descriptions in four languages in your profile; changes require no website rebuild."
+      "publicSiteSettings": "{highlight}: select the address and contact profile in Website settings. Edit the photo, phone and descriptions in four languages in your profile; changes require no website rebuild.",
+      "centeredWorkDialogs": "{highlight} open in the center at window widths of 640 pixels or more. In narrower windows, they slide in from the side.",
+      "attachmentPhotoViewer": "{highlight} open full screen inside the CRM. Select a thumbnail to open a photo, then use the close button, swipe down or press Esc to close it.",
+      "adminPasswordReset": "{highlight}. An administrator can email a reset link to an active user from the menu on their user page. The link expires after 24 hours."
     },
     "highlights": {
       "profile": "Personal profile",
@@ -1379,7 +1378,10 @@
       "catalogueSearch": "Guest website discovery",
       "publicationValidation": "Publication validation",
       "publicationPrivacy": "Hidden listings and photos",
-      "publicSiteSettings": "Website settings in the CRM"
+      "publicSiteSettings": "Website settings in the CRM",
+      "centeredWorkDialogs": "Booking details, issue cards and responsive forms",
+      "attachmentPhotoViewer": "Photos attached to tasks and issues",
+      "adminPasswordReset": "Password recovery from the user page"
     }
   },
   "releaseAnnouncement": {

@@ -5054,12 +5054,6 @@ html[dir="rtl"] .dashboard-page-header__actions {
   box-shadow: none;
   backdrop-filter: none;
 }
-.problem-detail-actions.work-progress-actions--in-cleaning {
-  width: 100%;
-}
-.problem-detail-content {
-  padding-bottom: 5rem;
-}
 .problem-detail-section + .problem-detail-section {
   border-top: 1px solid color-mix(in srgb, var(--color-line) 82%, transparent);
   padding-top: 1.5rem;
@@ -5255,10 +5249,6 @@ html[dir="rtl"] .dashboard-page-header__actions {
 }
 
 @media (max-width: 639px) {
-  .problem-detail-overlay[data-slot="overlay"],
-  .problem-detail-slideover[data-slot="content"] {
-    z-index: 30;
-  }
   .work-detail-page {
     max-width: 100%;
     min-width: 0;
@@ -5378,38 +5368,6 @@ html[dir="rtl"] .dashboard-page-header__actions {
   .work-progress-actions--in-cleaning.work-progress-actions--centered .work-progress-actions__primary {
     justify-self: end;
     flex-wrap: nowrap;
-  }
-  .problem-detail-actions.work-progress-actions--in-cleaning {
-    position: fixed;
-    z-index: 24;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    flex-wrap: nowrap;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    border-top: 1px solid var(--color-line);
-    background: rgb(255 255 255 / 0.94);
-    box-shadow: 0 -8px 24px rgba(35, 64, 52, 0.08);
-    backdrop-filter: blur(12px);
-  }
-  .problem-detail-actions.work-progress-actions--in-cleaning
-    .work-progress-actions__secondary {
-    flex-wrap: nowrap;
-  }
-  .problem-detail-actions.work-progress-actions--in-cleaning
-    .work-progress-actions__primary {
-    position: static;
-    width: auto;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-left: auto;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
   }
   .progress-section {
     padding: 0.875rem;

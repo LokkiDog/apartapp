@@ -5,6 +5,7 @@ import type { GuestSummary } from '@contracts/guests'
 import { GuestDirectoryPicker } from '#fsd/features/guest-form'
 import type { Stay } from '#fsd/entities/stay'
 import { formatDate, useMoneyFormat } from '#fsd/shared/lib'
+import { ResponsiveFormDialog } from '#fsd/shared/ui'
 import StayServiceIcons from './StayServiceIcons.vue'
 import { stayCleaningHref, stayCleaningPresentation } from './model/stay-cleaning'
 import { useI18n } from 'vue-i18n'
@@ -96,7 +97,7 @@ async function saveGuests() {
 </script>
 
 <template>
-  <USlideover v-model:open="isOpen" :title="t('calendarExtra.bookingDetails')" :modal="true" :overlay="true">
+  <ResponsiveFormDialog v-model:open="isOpen" :title="t('calendarExtra.bookingDetails')">
     <template #body>
       <article v-if="stay" class="stay-details">
         <header class="stay-details__header">
@@ -190,7 +191,7 @@ async function saveGuests() {
         <UButton v-if="canEdit && stay?.source !== 'ical'" icon="i-lucide-pencil" @click="editStay">{{ t('calendar.editBooking') }}</UButton>
       </div>
     </template>
-  </USlideover>
+  </ResponsiveFormDialog>
   <GuestDirectoryPicker
     v-if="canManageGuestLink && stayId"
     :key="`${userScope}:${stayId}`"
