@@ -206,6 +206,8 @@
     "save": "Save",
     "cancel": "Cancel",
     "close": "Close",
+    "openPhoto": "Open photo “{name}”",
+    "photoLoadError": "Could not load the photo",
     "error": "Something went wrong",
     "mobileNavigation": "Mobile navigation",
     "clear": "Clear",

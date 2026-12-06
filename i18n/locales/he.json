@@ -206,6 +206,8 @@
     "save": "שמירה",
     "cancel": "ביטול",
     "close": "סגירה",
+    "openPhoto": "פתיחת התמונה ״{name}״",
+    "photoLoadError": "לא ניתן לטעון את התמונה",
     "error": "אירעה שגיאה",
     "mobileNavigation": "ניווט נייד",
     "clear": "ניקוי",

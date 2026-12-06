@@ -4,7 +4,7 @@ import type { Apartment } from '#fsd/entities/apartment'
 import { ApartmentSelect } from '#fsd/entities/apartment'
 import { useCurrentUser } from '#fsd/shared/auth'
 import { createFormValidator, formatDate, formatDateTime, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
-import { DateInput, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, PhotoFileInput, StatusBadge, ResponsiveFormDialog } from '#fsd/shared/ui'
+import { DateInput, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, PhotoFileInput, PhotoViewer, StatusBadge, ResponsiveFormDialog } from '#fsd/shared/ui'
 import { problemExpenseSchema, problemInputSchema } from '@contracts/problem'
 import { useI18n } from 'vue-i18n'
 
@@ -272,7 +272,10 @@ onBeforeUnmount(resetPhotos)
               <UFormField :label="t('problems.description')"><UTextarea v-model="selected.details" class="w-full" :rows="5" :disabled="!selectedOpen || selected.origin === 'guest_count_change'" /></UFormField>
             </div>
             <div v-if="selected.attachments.length || photoPreviews.length" class="grid grid-cols-2 gap-2">
-              <a v-for="attachment in selected.attachments" :key="attachment.id" :href="clientResourceUrl(`/api/attachments/${attachment.id}/file`)" target="_blank" rel="noreferrer" class="overflow-hidden rounded-xl bg-[var(--color-surface-muted)]"><img :src="clientResourceUrl(`/api/attachments/${attachment.id}/file?variant=card`)" :alt="attachment.fileName" class="aspect-[2/1] w-full object-cover" /><span class="block truncate p-2 text-xs">{{ attachment.fileName }}</span></a>
+              <PhotoViewer v-for="attachment in selected.attachments" :key="attachment.id" :src="clientResourceUrl(`/api/attachments/${attachment.id}/file`)" :alt="attachment.fileName" class="min-w-0 overflow-hidden rounded-xl bg-[var(--color-surface-muted)]">
+                <img :src="clientResourceUrl(`/api/attachments/${attachment.id}/file?variant=card`)" alt="" class="aspect-[2/1] w-full object-cover" />
+                <span class="block truncate p-2 text-xs">{{ attachment.fileName }}</span>
+              </PhotoViewer>
               <figure v-for="preview in photoPreviews" :key="preview.url" class="overflow-hidden rounded-xl bg-[var(--color-surface-muted)]"><img :src="preview.url" :alt="preview.file.name" class="aspect-[2/1] w-full object-cover ring-1 ring-inset ring-black/10 dark:ring-white/10" /><figcaption class="truncate p-2 text-xs">{{ preview.file.name }}</figcaption></figure>
             </div>
             <UFormField v-if="selectedOpen" :label="t('problems.photos')"><PhotoFileInput :files="photos" @select="choosePhotos" /></UFormField>
