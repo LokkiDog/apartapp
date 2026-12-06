@@ -357,6 +357,72 @@ describe.skipIf(!url)('platform PostgreSQL integration', () => {
     await db.update(tables.organizations).set({ status: 'active' }).where(eq(tables.organizations.id, client.id))
     expect((await auth.requirePrincipal(event(), false)).id).toBe(principal.id)
   })
+  async function sendPasswordResetFor(id: string) {
+    const handler = (await import('../server/api/users/[id]/send-password-reset.post')).default
+    const request = event()
+    request.node.req.method = 'POST'
+    request.context.params = { id }
+    return handler(request)
+  }
+
+  it('sends an audited, one-time password reset to the current account email', async () => {
+    const { client, user } = await fixture()
+    const [target] = await db.insert(tables.users).values({ organizationId: client.id, name: 'Cleaner', email: 'old@example.com', roles: ['cleaner'], passwordHash: 'hashed:old-password', status: 'active', locale: 'he' }).returning()
+    await db.update(tables.users).set({ email: 'current@example.com' }).where(eq(tables.users.id, target!.id))
+
+    const attempts = await Promise.allSettled([sendPasswordResetFor(target!.id), sendPasswordResetFor(target!.id)])
+    expect(attempts).toEqual(expect.arrayContaining([
+      { status: 'fulfilled', value: { ok: true } },
+      { status: 'rejected', reason: expect.objectContaining({ statusCode: 429, data: { retryAfterSeconds: expect.any(Number) } }) }
+    ]))
+    expect(sendAccountLink).toHaveBeenCalledTimes(1)
+    const [message] = vi.mocked(sendAccountLink).mock.calls[0]!
+    expect(message).toMatchObject({ to: 'current@example.com', type: 'password_reset', locale: 'he' })
+    expect(await db.query.auditLogs.findFirst({ where: eq(tables.auditLogs.entityId, target!.id) })).toMatchObject({ action: 'user.password_reset_sent', actorId: user.id, organizationId: client.id })
+    expect((await db.query.users.findFirst({ where: eq(tables.users.id, target!.id) }))?.passwordHash).toBe('hashed:old-password')
+
+    await accounts.setPassword(message.token, 'new-password')
+    await expect(accounts.setPassword(message.token, 'second-password')).rejects.toMatchObject({ statusCode: 400 })
+    expect((await db.query.users.findFirst({ where: eq(tables.users.id, target!.id) }))?.passwordHash).toBe('hashed:new-password')
+
+    await db.update(tables.authTokens).set({ createdAt: new Date(Date.now() - 31_000) }).where(eq(tables.authTokens.userId, target!.id))
+    await expect(sendPasswordResetFor(target!.id)).resolves.toEqual({ ok: true })
+    expect(vi.mocked(sendAccountLink).mock.calls[1]?.[0].token).not.toBe(message.token)
+  })
+
+  it('rejects password reset requests for ineligible targets and from non-administrators', async () => {
+    const { client, other, user } = await fixture()
+    const [target, foreign, invited, archived, system] = await db.insert(tables.users).values([
+      { organizationId: client.id, name: 'Active', email: 'active@example.com', roles: ['manager'], passwordHash: 'hash', status: 'active' },
+      { organizationId: other.id, name: 'Foreign', email: 'foreign@example.com', roles: ['manager'], passwordHash: 'hash', status: 'active' },
+      { organizationId: client.id, name: 'Invited', email: 'invited@example.com', roles: ['manager'], passwordHash: 'hash', status: 'invited' },
+      { organizationId: client.id, name: 'Archived', email: 'archived@example.com', roles: ['manager'], passwordHash: 'hash', status: 'archived' },
+      { organizationId: client.id, name: 'System', email: 'system@example.com', roles: ['administrator'], passwordHash: 'hash', status: 'active', isSuperuser: true }
+    ]).returning()
+
+    await expect(sendPasswordResetFor(foreign!.id)).rejects.toMatchObject({ statusCode: 404 })
+    await expect(sendPasswordResetFor(invited!.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(sendPasswordResetFor(archived!.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(sendPasswordResetFor(system!.id)).rejects.toMatchObject({ statusCode: 403 })
+    await expect(sendPasswordResetFor(user.id)).rejects.toMatchObject({ statusCode: 403 })
+    await db.update(tables.users).set({ roles: ['manager'] }).where(eq(tables.users.id, user.id))
+    await expect(sendPasswordResetFor(target!.id)).rejects.toMatchObject({ statusCode: 403 })
+    expect(sendAccountLink).not.toHaveBeenCalled()
+  })
+
+  it('invalidates a failed reset link and allows an immediate retry', async () => {
+    const { client } = await fixture()
+    const [target] = await db.insert(tables.users).values({ organizationId: client.id, name: 'Cleaner', email: 'cleaner@example.com', roles: ['cleaner'], passwordHash: 'hash', status: 'active' }).returning()
+    vi.mocked(sendAccountLink).mockRejectedValueOnce(new Error('mail offline'))
+    await expect(sendPasswordResetFor(target!.id)).rejects.toMatchObject({ statusCode: 502 })
+    const [failedMessage] = vi.mocked(sendAccountLink).mock.calls[0]!
+    await expect(accounts.setPassword(failedMessage.token, 'new-password')).rejects.toMatchObject({ statusCode: 400 })
+    expect(await db.query.auditLogs.findFirst({ where: eq(tables.auditLogs.entityId, target!.id) })).toBeUndefined()
+
+    await expect(sendPasswordResetFor(target!.id)).resolves.toEqual({ ok: true })
+    const [retryMessage] = vi.mocked(sendAccountLink).mock.calls[1]!
+    await expect(accounts.setPassword(retryMessage.token, 'new-password')).resolves.toBeUndefined()
+  })
   it('does not announce unpublished releases or accept their viewing acknowledgements', async () => {
     const { principal, user } = await fixture()
     const announcements = await import('../server/modules/auth/release-announcement.service')

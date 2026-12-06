@@ -4,7 +4,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import type { ExpenseApartment } from '@contracts/expense'
 import { userNameUpdateSchema, type UserSettings } from '@contracts/user-settings'
 import { useCurrentUser, useCurrentUserScope } from '#fsd/shared/auth'
-import { CopyField, EmptyState, ResponsiveFormDialog } from '#fsd/shared/ui'
+import { ConfirmActionModal, CopyField, EmptyState, ResponsiveFormDialog } from '#fsd/shared/ui'
 import ExpenseApartmentSelect from './ui/ExpenseApartmentSelect.vue'
 
 const { t } = useI18n()
@@ -26,6 +26,7 @@ const listLink = computed(() => ({ path: listPath, query: member.value?.status =
 const canEdit = computed(() => !!member.value && member.value.status !== 'archived' && !member.value.isSuperuser)
 const canEditExpenses = computed(() => canEdit.value && member.value?.roles.includes('specialist'))
 const canEditVika = computed(() => canEdit.value && member.value?.roles.some(role => role === 'manager' || role === 'administrator'))
+const canSendPasswordReset = computed(() => isAdministrator.value && member.value?.status === 'active' && !member.value.isSuperuser && member.value.id !== currentUser.value?.id)
 const roleLabel = computed(() => member.value?.roles.map(role => t(`roles.${role}`)).join(', '))
 const statusTone = computed(() => {
   switch (member.value?.status) {
@@ -38,16 +39,23 @@ const statusTone = computed(() => {
 
 const name = ref('')
 const expenseForm = reactive({ expensesEnabled: false, expenseApartmentIds: null as string[] | null })
-const busy = ref<'name' | 'expenses' | 'vika' | 'archive' | 'restore' | 'invite' | 'delete' | null>(null)
+const busy = ref<'name' | 'expenses' | 'vika' | 'archive' | 'restore' | 'invite' | 'passwordReset' | 'delete' | null>(null)
 const errors = reactive({ name: '', expenses: '', vika: '', action: '', delete: '' })
 const notices = reactive({ name: '', expenses: '', vika: '', action: '' })
 const copied = ref(false)
 const deleteOpen = ref(false)
+const passwordResetOpen = ref(false)
+const passwordResetError = ref('')
+const passwordResetRetryAt = ref(0)
 const confirmationName = ref('')
 const countdownNow = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => { timer = setInterval(() => { countdownNow.value = Date.now() }, 1000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
+watch(userScope, () => {
+  passwordResetOpen.value = false
+  passwordResetRetryAt.value = 0
+})
 
 watch(member, (value) => {
   name.value = value?.name ?? ''
@@ -73,6 +81,7 @@ const resendWaitSeconds = computed(() => {
   const availableAt = member.value?.invitationResendAvailableAt
   return availableAt ? Math.max(0, Math.ceil((Date.parse(availableAt) - countdownNow.value) / 1000)) : 0
 })
+const passwordResetWaitSeconds = computed(() => Math.max(0, Math.ceil((passwordResetRetryAt.value - countdownNow.value) / 1000)))
 
 const menu = computed<DropdownMenuItem[][]>(() => {
   const target = member.value
@@ -88,6 +97,14 @@ const menu = computed<DropdownMenuItem[][]>(() => {
     icon: resendWaitSeconds.value ? 'i-lucide-clock-3' : 'i-lucide-send',
     disabled: resendWaitSeconds.value > 0,
     onSelect: () => void resendInvite()
+  })
+  if (canSendPasswordReset.value) items.push({
+    label: t('users.sendPasswordReset'),
+    icon: 'i-lucide-key-round',
+    onSelect: () => {
+      passwordResetError.value = ''
+      passwordResetOpen.value = true
+    }
   })
   items.push({ label: t('users.archiveAction'), icon: 'i-lucide-archive', onSelect: () => void changeStatus('archive') })
   return [items]
@@ -199,6 +216,31 @@ async function resendInvite() {
     notices.action = t('users.inviteResent')
   } catch (cause) { errors.action = requestError(cause) }
   finally { busy.value = null }
+}
+
+async function sendPasswordReset() {
+  if (busy.value || !canSendPasswordReset.value || passwordResetWaitSeconds.value) return
+  const scope = userScope.value
+  busy.value = 'passwordReset'
+  errors.action = ''
+  notices.action = ''
+  passwordResetError.value = ''
+  try {
+    await $fetch(`${endpoint}/send-password-reset`, { method: 'POST' })
+    if (userScope.value !== scope) return
+    passwordResetOpen.value = false
+    notices.action = t('users.passwordResetSent')
+  } catch (cause) {
+    if (userScope.value !== scope) return
+    const failure = cause as { response?: { status: number }; data?: { data?: { retryAfterSeconds?: number } } } | null
+    const retryAfter = failure?.data?.data?.retryAfterSeconds
+    if (failure?.response?.status === 429 && retryAfter && retryAfter > 0) {
+      countdownNow.value = Date.now()
+      passwordResetRetryAt.value = countdownNow.value + retryAfter * 1000
+    } else {
+      passwordResetError.value = t('users.passwordResetError')
+    }
+  } finally { busy.value = null }
 }
 
 function askToDelete() {
@@ -333,6 +375,18 @@ async function deletePermanently() {
           </div>
         </details>
       </section>
+
+      <ConfirmActionModal
+        v-if="canSendPasswordReset"
+        v-model:open="passwordResetOpen"
+        :title="t('users.sendPasswordReset')"
+        :description="t('users.passwordResetConfirm', { email: member.email })"
+        :confirm-label="t('auth.sendLink')"
+        :loading="busy === 'passwordReset'"
+        :confirm-disabled="!!passwordResetWaitSeconds"
+        :error="passwordResetWaitSeconds ? t('users.resendInviteIn', { seconds: passwordResetWaitSeconds }) : passwordResetError"
+        @confirm="sendPasswordReset"
+      />
 
       <ResponsiveFormDialog v-model:open="deleteOpen" :title="t('users.deleteAction')" :dismissible="busy !== 'delete'">
         <template #body>

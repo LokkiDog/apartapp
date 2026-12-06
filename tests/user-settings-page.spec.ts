@@ -9,7 +9,8 @@ vi.mock('#fsd/shared/auth', () => ({
   useCurrentUser: () => ref({ id: 'admin', roles: ['administrator'] }),
   useCurrentUserScope: () => ref('administrator-session')
 }))
-vi.mock('#fsd/shared/ui', () => ({
+vi.mock('#fsd/shared/ui', async () => ({
+  ConfirmActionModal: (await import('../src/shared/ui/ConfirmActionModal.vue')).default,
   CopyField: { name: 'CopyField', render: () => null },
   EmptyState: { name: 'EmptyState', render: () => null },
   ResponsiveFormDialog: { name: 'ResponsiveFormDialog', render: () => null }
@@ -32,7 +33,7 @@ afterEach(() => {
 })
 
 async function openCard(member: UserSettings, fetch: (url: string) => unknown) {
-  vi.stubGlobal('useI18n', () => ({ t: (key: string) => key }))
+  vi.stubGlobal('useI18n', () => ({ t: (key: string, params?: { email?: string }) => params?.email ? `${key} ${params.email}` : key }))
   vi.stubGlobal('useRoute', () => ({ params: { id: member.id } }))
   vi.stubGlobal('useAsyncData', async (_key: unknown, load: () => Promise<unknown>) => {
     const data = ref(await load())
@@ -48,7 +49,8 @@ async function openCard(member: UserSettings, fetch: (url: string) => unknown) {
         UInput: Input,
         UDropdownMenu: Menu,
         UIcon: true,
-        UAlert: true,
+        UAlert: { props: ['description'], template: '<div>{{ description }}<slot /></div>' },
+        UModal: { props: ['open'], template: '<div v-if="open" role="dialog"><slot name="body" /></div>' },
         USwitch: true,
         CopyField: true,
         ResponsiveFormDialog: true,
@@ -110,4 +112,29 @@ it('offers restoration for archived users and shows settings after a successful 
   expect(card.findAll('details').map(section => section.get('summary').text())).toEqual([
     expect.stringContaining('users.name'), expect.stringContaining('expenses.title')
   ])
+})
+
+it('confirms the reset recipient and lets an administrator retry a failed send', async () => {
+  let attempts = 0
+  const card = await openCard(specialist, async url => {
+    if (url.endsWith('/send-password-reset')) {
+      if (++attempts === 1) throw new Error('Mail unavailable')
+      return { ok: true }
+    }
+    return url === '/api/expenses/apartments' ? [] : { ...specialist }
+  })
+  const send = card.findAll('button').find(button => button.text() === 'users.sendPasswordReset')!
+  await send.trigger('click')
+  expect(card.get('[role="dialog"]').text()).toContain(specialist.email)
+  expect(attempts).toBe(0)
+
+  const confirm = card.get('[role="dialog"]').findAll('button').find(button => button.text() === 'auth.sendLink')!
+  await confirm.trigger('click')
+  await flushPromises()
+  expect(card.get('[role="dialog"] [role="alert"]').text()).toBe('users.passwordResetError')
+
+  await confirm.trigger('click')
+  await flushPromises()
+  expect(card.find('[role="dialog"]').exists()).toBe(false)
+  expect(card.get('[role="status"]').text()).toBe('users.passwordResetSent')
 })

@@ -13,7 +13,8 @@ import { ensureEmailAvailable, lockEmail, normalizeEmail, type Connection } from
 import { isApartmentOwnerEligible } from '@contracts/crm'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-const expiry = () => new Date(Date.now() + 1000 * 60 * 60 * 24)
+const expiry = (now = Date.now()) => new Date(now + 1000 * 60 * 60 * 24)
+const PASSWORD_RESET_RESEND_COOLDOWN_MS = 30_000
 
 export type InviteInput = { organizationId: string; name: string; email: string; roles: Array<'administrator' | 'manager' | 'cleaner' | 'specialist'>; locale?: 'ru' | 'en' | 'he' }
 
@@ -77,19 +78,60 @@ export async function resendInvitation(actor: Actor, userId: string, onDeliveryF
   return { ok: true, invitationResendAvailableAt: invitationResendAvailableAt(issued.tokenRecord.createdAt).toISOString() }
 }
 
-export async function requestPasswordReset(email: string) {
+async function issuePasswordReset(tx: Connection, user: typeof users.$inferSelect) {
   const token = randomBytes(32).toString('base64url')
-  const recipient = await db.transaction(async tx => {
+  const createdAt = new Date()
+  const [record] = await tx.insert(authTokens).values({ userId: user.id, type: 'password_reset', tokenHash: hash(token), createdAt, expiresAt: expiry(createdAt.getTime()) }).returning({ id: authTokens.id })
+  if (!record) throw createError({ statusCode: 500, statusMessage: 'Не удалось создать ссылку для сброса пароля' })
+  return { id: record.id, to: user.email, name: user.name, type: 'password_reset' as const, token, locale: user.locale }
+}
+
+export async function requestPasswordReset(email: string) {
+  const issued = await db.transaction(async tx => {
     const [user] = await tx.select().from(users).where(eq(users.email, normalizeEmail(email))).for('update')
     if (!user || user.status !== 'active') return
     if (!user.isSuperuser && !await tx.query.organizations.findFirst({
       where: and(eq(organizations.id, user.organizationId), eq(organizations.status, 'active')),
       columns: { id: true }
     })) return
-    await tx.insert(authTokens).values({ userId: user.id, type: 'password_reset', tokenHash: hash(token), expiresAt: expiry() })
-    return user
+    return issuePasswordReset(tx, user)
   })
-  if (recipient) await sendAccountLink({ to: recipient.email, name: recipient.name, type: 'password_reset', token, locale: recipient.locale })
+  if (issued) await sendAccountLink(issued)
+}
+
+export async function sendUserPasswordReset(actor: Actor, userId: string) {
+  requireRole(actor, 'administrator')
+  const issued = await db.transaction(async tx => {
+    const [user] = await tx.select().from(users).where(and(eq(users.id, userId), eq(users.organizationId, actor.organizationId))).for('update')
+    if (!user) throw createError({ statusCode: 404, statusMessage: 'Пользователь не найден' })
+    if (user.id === actor.id || user.isSuperuser) throw createError({ statusCode: 403, statusMessage: 'Сброс пароля недоступен' })
+    if (user.status !== 'active' || !await tx.query.organizations.findFirst({
+      where: and(eq(organizations.id, actor.organizationId), eq(organizations.status, 'active')),
+      columns: { id: true }
+    })) throw createError({ statusCode: 409, statusMessage: 'Сброс пароля доступен только для активных пользователей' })
+
+    const latest = await tx.query.authTokens.findFirst({
+      where: and(eq(authTokens.userId, user.id), eq(authTokens.type, 'password_reset'), gt(authTokens.createdAt, new Date(Date.now() - PASSWORD_RESET_RESEND_COOLDOWN_MS))),
+      orderBy: (tokens, { desc }) => [desc(tokens.createdAt)],
+      columns: { createdAt: true }
+    })
+    const retryAfterSeconds = latest ? Math.ceil((latest.createdAt.getTime() + PASSWORD_RESET_RESEND_COOLDOWN_MS - Date.now()) / 1000) : 0
+    if (retryAfterSeconds > 0) {
+      throw createError({ statusCode: 429, statusMessage: 'Повторная отправка пока недоступна', data: { retryAfterSeconds } })
+    }
+
+    return issuePasswordReset(tx, user)
+  })
+
+  try {
+    await sendAccountLink(issued)
+  } catch (cause) {
+    await db.delete(authTokens).where(eq(authTokens.id, issued.id))
+    throw createError({ statusCode: 502, statusMessage: 'Не удалось отправить ссылку для сброса пароля', cause })
+  }
+
+  await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'user.password_reset_sent', entityType: 'user', entityId: userId })
+  return { ok: true }
 }
 
 export async function setPassword(token: string, password: string) {
