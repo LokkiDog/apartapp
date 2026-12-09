@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { switchClientContext, useCurrentUser } from '#fsd/shared/auth'
 import { ConfirmActionModal, PageHeader, EmptyState, ResponsiveFormDialog } from '#fsd/shared/ui'
-import type { PlatformClient } from '@contracts/platform'
+import type { ClientModule, PlatformClient } from '@contracts/platform'
 import type { MessagingSetupRequest } from '@contracts/system-notifications'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import ClientRegistryRow from './ClientRegistryRow.vue'
@@ -92,7 +92,7 @@ async function setStatus(client: PlatformClient, next: 'active' | 'blocked') {
   catch (cause: any) { error.value = cause?.data?.statusMessage ?? 'Не удалось изменить статус' }
   finally { pending.value = false }
 }
-async function setModule(client: PlatformClient, field: 'messagingEnabled' | 'guestsEnabled' | 'aiAgentsEnabled', enabled: boolean) {
+async function setModule(client: PlatformClient, field: ClientModule, enabled: boolean) {
   if (pending.value) return
   pending.value = true; error.value = ''
   try { await $fetch(`/api/system/clients/${client.id}`, { method: 'PATCH', body: { [field]: enabled } }); await refresh() }

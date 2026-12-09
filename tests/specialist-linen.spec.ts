@@ -38,11 +38,9 @@ describe('specialist and linen collection', () => {
     expect(cleaningLinenUpdateSchema.safeParse({ collected: false, status: 'completed' }).success).toBe(false)
   })
 
-  it('keeps automated linen collection on the first actual cleaning start', () => {
+  it('publishes real-time changes when the linen status is edited', () => {
     const service = readFileSync('server/modules/cleaning/cleaning.service.ts', 'utf8')
     const realtime = readFileSync('src/shared/realtime/cleaning-realtime.ts', 'utf8')
-    expect(service).toContain('automaticLinenCollection')
-    expect(service).toContain("linenCollected: cleaning.apartment.automaticLinenCollection ? true : cleaning.linenCollected")
     expect(service).toContain("publishCleaningChangeForId(actor, cleaningId, 'linen')")
     expect(realtime).toContain("| 'linen'")
   })

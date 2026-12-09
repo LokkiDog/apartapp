@@ -4,10 +4,24 @@ import { apartmentInputSchema, apartmentOwnerSettingsSchema, apartmentTypeInputS
 import { canManageApartment, managedApartmentIds, requireRole, type Actor } from '../../infrastructure/auth/actor'
 import { writeAuditLog } from '../../infrastructure/audit/log'
 import { db } from '../../infrastructure/database/client'
-import { apartmentConsumables, apartmentManagers, apartmentTypeConsumableWriteOffs, apartmentTypes, apartments, apartmentPublications, attachments, cleaningAssignments, cleaningProblems, cleanings, consumables, financialEntries, hotels, inventoryLots, inventoryMovements, stays, tasks, users, type ChecklistItem, type CleaningTariff } from '../../infrastructure/database/schema'
+import { apartmentConsumables, apartmentManagers, apartmentTypeConsumableWriteOffs, apartmentTypes, apartments, apartmentPublications, attachments, cleaningAssignments, cleaningProblems, cleanings, consumables, financialEntries, hotels, inventoryLots, inventoryMovements, organizations, stays, tasks, users, type ChecklistItem, type CleaningTariff } from '../../infrastructure/database/schema'
 import { fileStorage } from '../../infrastructure/storage/local'
 import { serializeApartment } from './apartment-view'
 import { buildCleaningChecklist, isUntouchedChecklistTemplate, sofiaToday } from '../cleaning/checklist-template'
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+async function requireAutomaticLinenCollection(tx: Transaction, organizationId: string) {
+  const [organization] = await tx.select({ enabled: organizations.automaticLinenCollectionEnabled })
+    .from(organizations).where(eq(organizations.id, organizationId)).for('share')
+  if (!organization?.enabled) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Автоматический сбор белья отключён для клиента',
+      data: { code: 'AUTOMATIC_LINEN_COLLECTION_DISABLED' }
+    })
+  }
+}
 
 function validateTariff(data: { ownerTotalEur: number, cleanerPoolEur: number, laundryEur: number, serviceEur: number }) {
   const components = new Decimal(data.cleanerPoolEur).plus(data.laundryEur).plus(data.serviceEur)
@@ -176,6 +190,9 @@ export async function createApartment(actor: Actor, input: unknown) {
   validateCombinedChecklist(type.defaultChecklist, data.additionalChecklist)
   if (data.tariffOverride) validateTariff(data.tariffOverride)
   const apartment = await db.transaction(async tx => {
+    if (typeof input === 'object' && input !== null && Object.hasOwn(input, 'automaticLinenCollection')) {
+      await requireAutomaticLinenCollection(tx, actor.organizationId)
+    }
     const [created] = await tx.insert(apartments).values({ ...apartmentData, organizationId: actor.organizationId, tariffOverride: apartmentData.tariffOverride ?? null }).returning()
     if (!created) throw createError({ statusCode: 500, statusMessage: 'Не удалось создать апартамент' })
     await replaceApartmentManagers(tx, actor.organizationId, created.id, managerIds)
@@ -227,7 +244,9 @@ export async function updateApartment(actor: Actor, apartmentId: string, input: 
   validateCombinedChecklist(nextType.defaultChecklist, data.additionalChecklist ?? existing.additionalChecklist)
   if (data.tariffOverride) validateTariff(data.tariffOverride)
   const updated = await db.transaction(async tx => {
-    const [changed] = await tx.update(apartments).set({ ...apartmentData, updatedAt: new Date() }).where(eq(apartments.id, apartmentId)).returning()
+    if (data.automaticLinenCollection !== undefined) await requireAutomaticLinenCollection(tx, actor.organizationId)
+    const [changed] = await tx.update(apartments).set({ ...apartmentData, updatedAt: new Date() })
+      .where(and(eq(apartments.id, apartmentId), eq(apartments.organizationId, actor.organizationId))).returning()
     if (managerIds !== undefined) await replaceApartmentManagers(tx, actor.organizationId, apartmentId, managerIds)
     if (changed) {
       const previousTemplate = buildCleaningChecklist(existing.type.defaultChecklist, existing.additionalChecklist)

@@ -48,6 +48,7 @@ export const organizations = pgTable('organizations', {
   guestsEnabled: boolean('guests_enabled').notNull().default(false),
   aiAgentsEnabled: boolean('ai_agents_enabled').notNull().default(false),
   messagingEnabled: boolean('messaging_enabled').notNull().default(false),
+  automaticLinenCollectionEnabled: boolean('automatic_linen_collection_enabled').notNull().default(true),
   messagingAutomation: jsonb('messaging_automation').$type<import('../../../shared/contracts/messaging-automation').MessagingAutomation>(),
   messagingEnabledSince: timestamp('messaging_enabled_since', { withTimezone: true }),
   status: text('status').$type<'active' | 'blocked'>().notNull().default('active'),

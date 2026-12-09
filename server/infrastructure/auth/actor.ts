@@ -24,6 +24,7 @@ export interface Actor {
   guestsEnabled?: boolean
   aiAgentsEnabled?: boolean
   messagingEnabled?: boolean
+  automaticLinenCollectionEnabled?: boolean
   organizationStatus?: 'active' | 'blocked'
   platformSessionId?: string
   contextRevision?: string

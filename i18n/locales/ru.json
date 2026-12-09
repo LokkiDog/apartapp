@@ -662,6 +662,7 @@
     "teamInstructions": "Инструкции для команды",
     "instructions": "Инструкции",
     "automaticLinenCollection": "Автоматический сбор белья",
+    "automaticLinenCollectionDisabled": "Автосбор белья отключён для клиента. Сохраните остальные изменения ещё раз.",
     "directoriesTitle": "Не заполнены справочники",
     "directoriesDescription": "Перед созданием апартамента добавьте апарт-отель и тип апартамента.",
     "create": "Создать",

@@ -13,6 +13,7 @@ export const clientUpdateSchema = z.object({
   guestsEnabled: z.boolean().optional(),
   aiAgentsEnabled: z.boolean().optional(),
   messagingEnabled: z.boolean().optional(),
+  automaticLinenCollectionEnabled: z.boolean().optional(),
   name: z.string().trim().min(2).max(200).optional(), timezone: timezoneSchema.optional(), status: z.enum(['active', 'blocked']).optional()
 }).strict()
 export const registrationInputSchema = z.object({
@@ -22,10 +23,12 @@ export const registrationInputSchema = z.object({
 export const administratorInputSchema = z.object({ name: z.string().trim().min(2).max(200), email: emailSchema })
 export const confirmationSchema = z.object({ token: z.string().min(20).max(200) })
 export type RegistrationMode = z.infer<typeof registrationModeSchema>
+export type ClientModule = 'messagingEnabled' | 'guestsEnabled' | 'aiAgentsEnabled' | 'automaticLinenCollectionEnabled'
 export interface PlatformClient {
   guestsEnabled: boolean;
   aiAgentsEnabled: boolean;
   messagingEnabled: boolean;
+  automaticLinenCollectionEnabled: boolean;
   id: string; name: string; timezone: string; status: 'active' | 'blocked'; createdAt: string;
   administrators: Array<{ id: string; name: string; email: string; status: string; isSuperuser: boolean }>;
   invitationSent?: boolean

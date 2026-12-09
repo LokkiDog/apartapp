@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, notInArray, or } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gte, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { cleaningAssignmentInputSchema, cleaningInputSchema, cleaningLinenUpdateSchema, cleaningRouteUpdateSchema, cleaningTariffOverrideSchema, cleaningUpdateSchema, completionInputSchema, workProgressInputSchema, type WorkListQuery } from '@contracts/crm'
 import { canAccessAssignedWork, requireRole, requireWorkSectionAccess, type Actor } from '../../infrastructure/auth/actor'
 import { writeAuditLog } from '../../infrastructure/audit/log'
 import { db } from '../../infrastructure/database/client'
-import { apartments, attachments, cashTaskDetails, cleaningAssignments, cleanings, inventoryMovements, stays, tasks, users } from '../../infrastructure/database/schema'
+import { apartments, attachments, cashTaskDetails, cleaningAssignments, cleanings, inventoryMovements, organizations, stays, tasks, users } from '../../infrastructure/database/schema'
 import { fileStorage } from '../../infrastructure/storage/local'
 import { administratorsForOrganization, notifyUsers } from '../../infrastructure/notification/publish'
 import { createFinancialEntry } from '../finance/finance.service'
@@ -304,9 +304,20 @@ export async function startCleaning(actor: Actor, cleaningId: string) {
   await requireAcceptedCleaningAssignment(actor, cleaningId)
   if (!['assigned', 'in_progress'].includes(cleaning.status)) throw createError({ statusCode: 409, statusMessage: 'Уборку нельзя начать в текущем статусе' })
   if (cleaning.status === 'in_progress') return cleaning
+  const automaticLinenCollection = exists(db.select({ id: apartments.id }).from(apartments)
+    .innerJoin(organizations, eq(organizations.id, apartments.organizationId))
+    .where(and(
+      eq(apartments.organizationId, actor.organizationId),
+      eq(apartments.id, cleanings.apartmentId),
+      eq(apartments.automaticLinenCollection, true),
+      eq(organizations.automaticLinenCollectionEnabled, true)
+    )))
   const startedAt = new Date()
   const [updated] = await db.update(cleanings)
-    .set({ status: 'in_progress', startedAt, linenCollected: cleaning.apartment.automaticLinenCollection ? true : cleaning.linenCollected, updatedAt: startedAt })
+    .set({
+      status: 'in_progress', startedAt, updatedAt: startedAt,
+      linenCollected: sql<boolean>`${cleanings.linenCollected} OR ${automaticLinenCollection}`
+    })
     .where(and(eq(cleanings.id, cleaningId), eq(cleanings.organizationId, actor.organizationId), eq(cleanings.status, 'assigned')))
     .returning()
   if (!updated) {

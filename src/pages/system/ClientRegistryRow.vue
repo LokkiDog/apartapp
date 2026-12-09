@@ -4,7 +4,7 @@ const dateFormatter = new Intl.DateTimeFormat('ru-RU')
 
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { PlatformClient } from '@contracts/platform'
+import type { ClientModule, PlatformClient } from '@contracts/platform'
 import { StatusBadge } from '#fsd/shared/ui'
 
 const props = defineProps<{
@@ -14,13 +14,14 @@ const props = defineProps<{
   pending: boolean
   enteringClientId: string | null
 }>()
-const emit = defineEmits<{ enter: []; 'update:module': [field: 'messagingEnabled' | 'guestsEnabled' | 'aiAgentsEnabled', enabled: boolean] }>()
+const emit = defineEmits<{ enter: []; 'update:module': [field: ClientModule, enabled: boolean] }>()
 
 const modules = [
   { field: 'messagingEnabled', label: 'Сообщения' },
   { field: 'guestsEnabled', label: 'Гости' },
   { field: 'aiAgentsEnabled', label: 'ИИ-агенты' },
-] as const
+  { field: 'automaticLinenCollectionEnabled', label: 'Автосбор белья' },
+] satisfies Array<{ field: ClientModule, label: string }>
 const table = computed(() => props.layout === 'table')
 const cell = computed(() => table.value ? 'td' : 'div')
 const createdOn = computed(() => dateFormatter.format(new Date(props.client.createdAt)))

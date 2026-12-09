@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from '@nuxt/ui'
 import { apartmentInputSchema, isApartmentOwnerEligible, type ApartmentInput } from '@contracts/crm'
+import { useCurrentUser } from '#fsd/shared/auth'
 import { createFormValidator, useSubmitFormValidation } from '#fsd/shared/lib'
 import {
   createApartmentFormState,
@@ -27,6 +28,9 @@ const props = withDefaults(defineProps<{
 
 const form = reactive<ApartmentFormState>(createApartmentFormState(props.initialValue))
 const { t } = useI18n()
+const currentUser = useCurrentUser()
+const linenCollectionDisabledByServer = ref(false)
+const canConfigureAutomaticLinenCollection = computed(() => currentUser.value?.automaticLinenCollectionEnabled === true && !linenCollectionDisabledByServer.value)
 const pending = ref(false)
 const error = ref('')
 const validation = useSubmitFormValidation()
@@ -62,19 +66,26 @@ async function save(event: FormSubmitEvent<ApartmentInput>) {
   if (!canSubmit.value) return
   pending.value = true
   error.value = ''
+  const { automaticLinenCollection, ...apartment } = event.data
+  const body = canConfigureAutomaticLinenCollection.value ? { ...apartment, automaticLinenCollection } : apartment
   try {
     if (props.mode === 'edit') {
       if (!props.apartmentId) throw new Error(t('apartments.missingApartment'))
-      await $fetch(`/api/apartments/${props.apartmentId}`, { method: 'PATCH', body: event.data })
+      await $fetch(`/api/apartments/${props.apartmentId}`, { method: 'PATCH', body })
     } else {
-      const apartment = await $fetch<{ id: string }>('/api/apartments', { method: 'POST', body: event.data })
-      if (props.afterCreate) await props.afterCreate(apartment.id)
+      const created = await $fetch<{ id: string }>('/api/apartments', { method: 'POST', body })
+      if (props.afterCreate) await props.afterCreate(created.id)
       else await navigateTo('/apartments')
       return
     }
     await navigateTo('/apartments')
   } catch (cause: any) {
-    error.value = cause?.data?.statusMessage ?? cause?.message ?? t('apartments.saveError')
+    if (cause?.data?.data?.code === 'AUTOMATIC_LINEN_COLLECTION_DISABLED') {
+      linenCollectionDisabledByServer.value = true
+      error.value = t('apartments.automaticLinenCollectionDisabled')
+    } else {
+      error.value = cause?.data?.statusMessage ?? cause?.message ?? t('apartments.saveError')
+    }
   } finally {
     pending.value = false
   }
@@ -260,7 +271,7 @@ async function save(event: FormSubmitEvent<ApartmentInput>) {
           placeholder="Например: ключи находятся в локбоксе у входа…"
         />
       </UFormField>
-      <UCheckbox v-model="form.automaticLinenCollection" :label="t('apartments.automaticLinenCollection')" class="mt-5 min-h-11" />
+      <UCheckbox v-if="canConfigureAutomaticLinenCollection" v-model="form.automaticLinenCollection" :label="t('apartments.automaticLinenCollection')" class="mt-5 min-h-11" />
     </section>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :title="t('apartments.saveError')" :description="error" />

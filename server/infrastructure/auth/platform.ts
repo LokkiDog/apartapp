@@ -36,6 +36,7 @@ export async function requirePrincipal(event: Event, renew = true): Promise<Acto
     guestsEnabled: organization?.status === 'active' && organization.guestsEnabled,
     aiAgentsEnabled: organization?.status === 'active' && organization.aiAgentsEnabled,
     organizationStatus: organization?.status, messagingEnabled: organization?.messagingEnabled ?? false,
+    automaticLinenCollectionEnabled: organization?.automaticLinenCollectionEnabled ?? false,
     platformSessionId: context.id, contextRevision: context.revision, sessionVersion: SESSION_VERSION
   }
   if (renew) {

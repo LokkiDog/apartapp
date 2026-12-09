@@ -662,6 +662,7 @@
     "teamInstructions": "Team instructions",
     "instructions": "Instructions",
     "automaticLinenCollection": "Automatic linen collection",
+    "automaticLinenCollectionDisabled": "Automatic linen collection has been disabled for this client. Save your other changes again.",
     "directoriesTitle": "Required directories are incomplete",
     "directoriesDescription": "Add a property and an apartment type before creating an apartment.",
     "create": "Create",

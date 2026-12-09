@@ -4,6 +4,7 @@ import { createError, createEvent, getResponseHeader, defineEventHandler, getQue
 import webpush from 'web-push'
 
 import { getCrmBrand } from '../shared/config/crm-brand'
+import { clientUpdateSchema } from '../shared/contracts/platform'
 import { changelog } from '../shared/config/changelog'
 import { authenticator } from './helpers/passkey'
 import { IncomingMessage, ServerResponse } from 'node:http'
@@ -75,10 +76,10 @@ describe.skipIf(!url)('platform PostgreSQL integration', () => {
     await db.update(tables.systemSettings).set({ registrationMode: 'superuser_only' })
     sessionUser = undefined
   })
-  async function fixture(isSuperuser = false) {
+  async function fixture(isSuperuser = false, email = 'admin@example.com') {
     const [client] = await db.insert(tables.organizations).values({ name: 'Company' }).returning()
     const [other] = await db.insert(tables.organizations).values({ name: 'Company' }).returning()
-    const [user] = await db.insert(tables.users).values({ organizationId: client!.id, name: 'Admin', email: 'admin@example.com', passwordHash: 'hashed:password123', status: 'active', roles: ['administrator'], isSuperuser }).returning()
+    const [user] = await db.insert(tables.users).values({ organizationId: client!.id, name: 'Admin', email, passwordHash: 'hashed:password123', status: 'active', roles: ['administrator'], isSuperuser }).returning()
     const [session] = await db.insert(tables.platformSessions).values({ userId: user!.id, organizationId: isSuperuser ? null : client!.id, expiresAt: auth.sessionExpiry() }).returning()
     sessionUser = { id: user!.id, platformSessionId: session!.id, sessionVersion: auth.SESSION_VERSION }
     const principal = await auth.requirePrincipal(event(), false)
@@ -734,6 +735,71 @@ describe.skipIf(!url)('platform PostgreSQL integration', () => {
     const [apartment] = await db.insert(tables.apartments).values({ organizationId, hotelId: hotel!.id, apartmentTypeId: type!.id, name: 'A1', capacity: 2, rooms: 1, checkInTime: '14:00', checkOutTime: '11:00' }).returning()
     return { hotel: hotel!, apartment: apartment! }
   }
+  it('lets only a superuser change a client’s automatic linen collection, with audit and tenant isolation', async () => {
+    const { client, other, principal } = await fixture()
+    const disable = clientUpdateSchema.parse({ automaticLinenCollectionEnabled: false })
+    expect(principal.automaticLinenCollectionEnabled).toBe(true)
+    await expect(platform.updateClient(principal, client.id, disable)).rejects.toMatchObject({ statusCode: 403 })
+
+    const system = await fixture(true, 'linen-superuser@example.com')
+    await platform.updateClient(system.principal, client.id, disable)
+    const clients = await platform.listClients(system.principal)
+    expect(clients.find(row => row.id === client.id)?.automaticLinenCollectionEnabled).toBe(false)
+    expect(clients.find(row => row.id === other.id)?.automaticLinenCollectionEnabled).toBe(true)
+    // Restore the organization administrator's session to read the new availability.
+    sessionUser = { id: principal.id, platformSessionId: principal.platformSessionId, sessionVersion: auth.SESSION_VERSION }
+    expect((await auth.requirePrincipal(event(), false)).automaticLinenCollectionEnabled).toBe(false)
+
+    await platform.updateClient(system.principal, client.id, { automaticLinenCollectionEnabled: true })
+    expect((await auth.requirePrincipal(event(), false)).automaticLinenCollectionEnabled).toBe(true)
+    const audit = await db.query.platformAuditLogs.findMany({ where: eq(tables.platformAuditLogs.organizationId, client.id) })
+    expect(audit).toEqual(expect.arrayContaining([
+      expect.objectContaining({ actorId: system.user.id, action: 'client.automatic_linen_collection_disabled' }),
+      expect.objectContaining({ actorId: system.user.id, action: 'client.automatic_linen_collection_enabled' })
+    ]))
+  })
+  it('preserves apartment preferences and manual linen marks when client automation is paused', async () => {
+    const { client, other, principal } = await fixture()
+    const { apartment } = await apartmentFixture(client.id)
+    const foreign = await apartmentFixture(other.id)
+    const { createApartment, updateApartment } = await import('../server/modules/apartment/apartment.service')
+    const { startCleaning, updateCleaningLinen } = await import('../server/modules/cleaning/cleaning.service')
+    const input = {
+      hotelId: apartment.hotelId, apartmentTypeId: apartment.apartmentTypeId,
+      name: 'A2', capacity: 2, rooms: 1, checkInTime: '14:00', checkOutTime: '11:00'
+    }
+    const newCleaning = async (organizationId = client.id, apartmentId = apartment.id) => {
+      const [cleaning] = await db.insert(tables.cleanings).values({ organizationId, apartmentId, scheduledOn: '2026-10-26', status: 'assigned', tariffSnapshot: {} }).returning()
+      return cleaning!.id
+    }
+    const system = await fixture(true, 'linen-superuser@example.com')
+    await updateApartment(principal, apartment.id, { automaticLinenCollection: true })
+    expect(await startCleaning(principal, await newCleaning())).toMatchObject({ status: 'in_progress', linenCollected: true })
+
+    await platform.updateClient(system.principal, client.id, { automaticLinenCollectionEnabled: false })
+    const rejected = { statusCode: 409, data: { code: 'AUTOMATIC_LINEN_COLLECTION_DISABLED' } }
+    await expect(createApartment(principal, { ...input, automaticLinenCollection: true })).rejects.toMatchObject(rejected)
+    await expect(updateApartment(principal, apartment.id, { automaticLinenCollection: false })).rejects.toMatchObject(rejected)
+    const created = await createApartment(principal, input)
+    expect(created.automaticLinenCollection).toBe(false)
+    expect(await updateApartment(principal, apartment.id, { name: 'Renamed' })).toMatchObject({ name: 'Renamed', automaticLinenCollection: true })
+
+    const paused = await newCleaning()
+    expect(await startCleaning(principal, paused)).toMatchObject({ status: 'in_progress', linenCollected: false })
+    const manual = await newCleaning()
+    await updateCleaningLinen(principal, manual, { collected: true })
+    expect((await startCleaning(principal, manual)).linenCollected).toBe(true)
+
+    const [otherUser] = await db.insert(tables.users).values({ organizationId: other.id, name: 'Foreign Admin', email: 'foreign-linen@example.com', passwordHash: 'hash', status: 'active', roles: ['administrator'] }).returning()
+    const otherAdmin = { ...principal, id: otherUser!.id, organizationId: other.id }
+    await updateApartment(otherAdmin, foreign.apartment.id, { automaticLinenCollection: true })
+    expect((await startCleaning(otherAdmin, await newCleaning(other.id, foreign.apartment.id))).linenCollected).toBe(true)
+
+    await platform.updateClient(system.principal, client.id, { automaticLinenCollectionEnabled: true })
+    expect((await startCleaning(principal, paused)).linenCollected).toBe(false)
+    expect((await startCleaning(principal, await newCleaning())).linenCollected).toBe(true)
+    expect((await startCleaning(principal, await newCleaning(client.id, created.id))).linenCollected).toBe(false)
+  })
   it('isolates operational dashboard data between organizations', async () => {
     const { client, other, principal, user } = await fixture()
     const own = await apartmentFixture(client.id)

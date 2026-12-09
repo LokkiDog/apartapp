@@ -57,6 +57,12 @@ describe('CRM contracts', () => {
     expect(apartmentInputSchema.safeParse({ ...base, additionalChecklist: Array.from({ length: 101 }, (_, index) => `Пункт ${index}`) }).success).toBe(false)
   })
 
+  it('updates automatic linen collection only when explicitly provided', () => {
+    expect(apartmentUpdateSchema.parse({ name: 'Новое имя' })).not.toHaveProperty('automaticLinenCollection')
+    expect(apartmentUpdateSchema.parse({ automaticLinenCollection: true }).automaticLinenCollection).toBe(true)
+    expect(apartmentUpdateSchema.parse({ automaticLinenCollection: false }).automaticLinenCollection).toBe(false)
+  })
+
   it('builds a cleaning checklist from type and apartment items in order', () => {
     expect(buildCleaningChecklist(['Сменить бельё'], ['Проверить кодовый замок', 'Полить цветы'])).toEqual([
       { label: 'Сменить бельё', checked: false },

@@ -662,6 +662,7 @@
     "teamInstructions": "הוראות לצוות",
     "instructions": "הוראות",
     "automaticLinenCollection": "איסוף כביסה אוטומטי",
+    "automaticLinenCollectionDisabled": "איסוף הכביסה האוטומטי הושבת עבור לקוח זה. יש לשמור שוב את שאר השינויים.",
     "directoriesTitle": "חסרים נתוני בסיס",
     "directoriesDescription": "הוסיפו נכס וסוג דירה לפני יצירת הדירה.",
     "create": "יצירה",
