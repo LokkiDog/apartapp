@@ -1569,7 +1569,7 @@ html[dir="rtl"] .desktop-sidebar__toggle--collapsed :is(svg, .iconify) {
   gap: 0.75rem;
   align-items: center;
   border-top: 1px solid var(--color-line);
-  padding-block: 0.35rem;
+  padding: 0.35rem 0.5rem;
 }
 .stay-agenda-item__content {
   min-width: 0;

@@ -1329,7 +1329,8 @@
       "accountAndWork": "Profile, security and work tools",
       "unifiedInterface": "A consistent {brand} interface",
       "guestAndApartments": "Guest website and apartment management",
-      "dialogsPhotosAndPasswordReset": "Cards, photos and password recovery"
+      "dialogsPhotosAndPasswordReset": "Cards, photos and password recovery",
+      "bookingGuestsAndApartmentSettings": "Booking guests and apartment settings"
     },
     "groups": {
       "added": "Added",
@@ -1363,7 +1364,14 @@
       "publicSiteSettings": "{highlight}: select the address and contact profile in Website settings. Edit the photo, phone and descriptions in four languages in your profile; changes require no website rebuild.",
       "centeredWorkDialogs": "{highlight} open in the center at window widths of 640 pixels or more. In narrower windows, they slide in from the side.",
       "attachmentPhotoViewer": "{highlight} open full screen inside the CRM. Select a thumbnail to open a photo, then use the close button, swipe down or press Esc to close it.",
-      "adminPasswordReset": "{highlight}. An administrator can email a reset link to an active user from the menu on their user page. The link expires after 24 hours."
+      "adminPasswordReset": "{highlight}. An administrator can email a reset link to an active user from the menu on their user page. The link expires after 24 hours.",
+      "bookingGuestSelection": "{highlight}. Create a guest profile in the new booking form or choose a guest from the directory. You can also save a booking without a guest.",
+      "clientLinenControl": "{highlight}. A superuser can disable automatic linen collection for an individual client under System → Clients.",
+      "apartmentPublicationSection": "{highlight}. Publication settings now have their own section below Integrations. The Booking.com panel matches the width of the form.",
+      "compactUserSettings": "{highlight}. Headings and settings rows take up less space.",
+      "bookingRowSpacing": "{highlight}. Highlighted rows have more room on the sides, with the same vertical spacing and button sizes.",
+      "vikaBookingDates": "{highlight}. In the By day list, dates without Vika’s bookings disappear as soon as the filter is selected.",
+      "apartmentLinenSetting": "{highlight}. The automatic linen collection setting persists when you reopen the apartment."
     },
     "highlights": {
       "profile": "Personal profile",
@@ -1392,7 +1400,14 @@
       "publicSiteSettings": "Website settings in the CRM",
       "centeredWorkDialogs": "Booking details, issue cards and responsive forms",
       "attachmentPhotoViewer": "Photos attached to tasks and issues",
-      "adminPasswordReset": "Password recovery from the user page"
+      "adminPasswordReset": "Password recovery from the user page",
+      "bookingGuestSelection": "Guests in new bookings",
+      "clientLinenControl": "Client controls for automatic linen collection",
+      "apartmentPublicationSection": "Apartment publication and integrations",
+      "compactUserSettings": "User settings",
+      "bookingRowSpacing": "Booking rows",
+      "vikaBookingDates": "Vika-only filter",
+      "apartmentLinenSetting": "Automatic linen collection in apartment settings"
     }
   },
   "releaseAnnouncement": {

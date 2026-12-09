@@ -1329,7 +1329,8 @@
       "accountAndWork": "פרופיל, אבטחה וכלי עבודה",
       "unifiedInterface": "ממשק אחיד ב־{brand}",
       "guestAndApartments": "אתר לאורחים וניהול דירות",
-      "dialogsPhotosAndPasswordReset": "כרטיסים, תמונות ושחזור סיסמה"
+      "dialogsPhotosAndPasswordReset": "כרטיסים, תמונות ושחזור סיסמה",
+      "bookingGuestsAndApartmentSettings": "אורחים בהזמנות והגדרות דירות"
     },
     "groups": {
       "added": "נוסף",
@@ -1363,7 +1364,14 @@
       "publicSiteSettings": "{highlight}: כתובת האתר ופרופיל איש הקשר נבחרים בהגדרות האתר. התמונה, הטלפון והתיאורים בארבע שפות נערכים בפרופיל, ללא צורך בבנייה מחדש של האתר.",
       "centeredWorkDialogs": "{highlight} נפתחים במרכז כשהחלון ברוחב 640 פיקסלים ומעלה. בחלון צר יותר הם נפתחים מהצד.",
       "attachmentPhotoViewer": "{highlight} נפתחות במסך מלא בתוך ה-CRM. לחצו על תמונה ממוזערת כדי לפתוח אותה. לסגירה לחצו על כפתור הסגירה, החליקו מטה או הקישו Esc.",
-      "adminPasswordReset": "{highlight}. מנהלי מערכת יכולים לשלוח קישור לאיפוס סיסמה בדוא״ל למשתמש פעיל מתפריט כרטיס המשתמש. הקישור תקף למשך 24 שעות."
+      "adminPasswordReset": "{highlight}. מנהלי מערכת יכולים לשלוח קישור לאיפוס סיסמה בדוא״ל למשתמש פעיל מתפריט כרטיס המשתמש. הקישור תקף למשך 24 שעות.",
+      "bookingGuestSelection": "{highlight}. בטופס הזמנה חדשה אפשר ליצור כרטיס אורח או לבחור אורח מהמאגר. אפשר גם לשמור הזמנה ללא אורח.",
+      "clientLinenControl": "{highlight}. מנהל־על יכול להשבית את איסוף הכביסה האוטומטי ללקוח מסוים באזור לקוחות בהגדרות המערכת.",
+      "apartmentPublicationSection": "{highlight}. להגדרות הפרסום יש אזור נפרד מתחת לאינטגרציות. אזור Booking.com מוצג ברוחב הטופס.",
+      "compactUserSettings": "{highlight}. הכותרות ושורות ההגדרות מוצגות בצורה קומפקטית יותר.",
+      "bookingRowSpacing": "{highlight}. נוספו שוליים פנימיים בצדי ההדגשה, והמרווחים האנכיים וגודל הכפתורים נשמרו.",
+      "vikaBookingDates": "{highlight}. בתצוגה לפי ימים, תאריכים ללא הזמנות של ויקה מוסתרים מיד עם הפעלת הסינון.",
+      "apartmentLinenSetting": "{highlight}. הגדרת איסוף הכביסה האוטומטי נשמרת כשפותחים שוב את כרטיס הדירה."
     },
     "highlights": {
       "profile": "פרופיל אישי",
@@ -1392,7 +1400,14 @@
       "publicSiteSettings": "הגדרות האתר ב-CRM",
       "centeredWorkDialogs": "כרטיסי הזמנות ותקלות וטפסים מותאמי מסך",
       "attachmentPhotoViewer": "תמונות המצורפות למשימות ולתקלות",
-      "adminPasswordReset": "שחזור סיסמה מכרטיס המשתמש"
+      "adminPasswordReset": "שחזור סיסמה מכרטיס המשתמש",
+      "bookingGuestSelection": "אורחים בהזמנה חדשה",
+      "clientLinenControl": "ניהול איסוף כביסה אוטומטי לפי לקוח",
+      "apartmentPublicationSection": "פרסום דירות ואינטגרציות",
+      "compactUserSettings": "הגדרות משתמש",
+      "bookingRowSpacing": "שורות ההזמנות",
+      "vikaBookingDates": "סינון ההזמנות של ויקה",
+      "apartmentLinenSetting": "איסוף כביסה אוטומטי בהגדרות הדירה"
     }
   },
   "releaseAnnouncement": {
