@@ -451,23 +451,23 @@ async function deletePermanently() {
 .member-menu { grid-column: 4; }
 .member-settings { overflow: hidden; --settings-label: minmax(10rem, 34%); }
 .member-settings h2 {
-  padding: 1.25rem 1.5rem;
+  padding: 0.875rem 1.5rem;
   margin: 0;
-  font-size: clamp(1.35rem, 2.6vw, 2rem);
+  font-size: 1.125rem;
   line-height: 1.2;
-  font-weight: 750;
+  font-weight: 700;
 }
 .member-settings details { border-top: 1px solid var(--color-line); }
 .member-settings summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto) 1.25rem;
   align-items: center;
-  min-height: 3.875rem;
+  min-height: 3rem;
   gap: 1rem;
-  padding: 0.75rem 1.5rem;
+  padding: 0.625rem 1.5rem;
   cursor: pointer;
-  font-size: clamp(1rem, 2vw, 1.45rem);
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 650;
   list-style: none;
   transition: background-color 120ms ease;
 }
@@ -475,7 +475,7 @@ async function deletePermanently() {
 @media (hover: hover) { .member-settings summary:hover { background-color: var(--color-surface-muted); } }
 .member-settings summary:active { background-color: var(--color-primary-soft); }
 .member-settings summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.member-summary-value { max-width: min(52vw, 32rem); color: var(--color-muted); font-size: clamp(0.875rem, 1.65vw, 1.125rem); font-weight: 400; text-align: end; overflow-wrap: anywhere; }
+.member-summary-value { max-width: min(52vw, 32rem); color: var(--color-muted); font-size: 0.875rem; font-weight: 400; text-align: end; overflow-wrap: anywhere; }
 .member-chevron { grid-column: 3; width: 1.25rem; height: 1.25rem; transition: transform 120ms ease; }
 details[open] > summary .member-chevron { transform: rotate(180deg); }
 .member-fields { display: grid; gap: 0.75rem; padding: 0.5rem 1.5rem 1.5rem; }
@@ -512,7 +512,7 @@ details[open] > summary .member-chevron { transform: rotate(180deg); }
   .member-role, .member-status { border: 0; padding: 0; font-size: 0.875rem; }
   .member-menu { grid-column: 3; grid-row: 1; align-self: start; }
   .member-settings h2, .member-settings summary, .member-fields, .member-footer { padding-inline: 1rem; }
-  .member-settings summary { min-height: 3rem; gap: 0.625rem; grid-template-columns: minmax(0, 1fr) minmax(0, auto) 1.25rem; }
+  .member-settings summary { gap: 0.625rem; grid-template-columns: minmax(0, 1fr) minmax(0, auto) 1.25rem; }
   .member-settings :deep(.member-field-row) { grid-template-columns: 1fr; row-gap: 0.375rem; }
   .member-settings :deep(.member-switch-row) { grid-template-columns: minmax(0, 1fr) auto; }
 }

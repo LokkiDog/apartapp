@@ -8,7 +8,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <section class="apartment-form-section surface mx-auto w-full max-w-[1040px]" aria-labelledby="apartment-integrations-title">
+  <section class="apartment-form-section surface" aria-labelledby="apartment-integrations-title">
     <div class="apartment-form-section__header">
       <div class="apartment-form-section__icon"><UIcon name="i-lucide-plug" class="size-5" /></div>
       <h2 id="apartment-integrations-title" class="text-lg font-semibold">{{ t('integrations.title') }}</h2>

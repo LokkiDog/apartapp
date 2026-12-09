@@ -287,7 +287,7 @@ async function save(event: FormSubmitEvent<ApartmentInput>) {
       >
         {{ t('common.cancel') }}
       </UButton>
-      <slot name="actions"><p class="hidden text-sm text-[var(--color-muted)] sm:block">{{ t('apartments.saveRequiredHint') }}</p></slot>
+      <p v-if="mode === 'create'" class="hidden text-sm text-[var(--color-muted)] sm:block">{{ t('apartments.saveRequiredHint') }}</p>
       <UButton
         type="submit"
         :loading="pending"

@@ -284,9 +284,23 @@ async function removeApartment() {
       >
         <template #before-actions>
           <ApartmentIntegrationsPanel :apartment-id="apartmentId" :apartment-name="apartment.name" @synced="refreshApartment" />
-        </template>
-        <template #actions>
-          <UButton type="button" color="neutral" variant="outline" icon="i-lucide-globe" class="min-h-11 max-sm:order-first max-sm:w-full" aria-haspopup="dialog" :aria-expanded="publicationOpen" @click="publicationOpen = true">{{ t('publication.configure') }}</UButton>
+          <section class="apartment-form-section surface flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="apartment-publication-title">
+            <div class="apartment-form-section__header">
+              <div class="apartment-form-section__icon"><UIcon name="i-lucide-globe" class="size-5" /></div>
+              <h2 id="apartment-publication-title" class="self-center text-lg font-semibold">{{ t('publication.title') }}</h2>
+            </div>
+            <UButton
+              type="button"
+              color="neutral"
+              variant="outline"
+              class="min-h-11 justify-center"
+              aria-haspopup="dialog"
+              :aria-expanded="publicationOpen"
+              @click="publicationOpen = true"
+            >
+              {{ t('publication.configure') }}
+            </UButton>
+          </section>
         </template>
       </ApartmentForm>
 
