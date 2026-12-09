@@ -184,7 +184,14 @@ const formApartments = computed(() => {
   if (!editingStay.value) return ownApartments.value
   return (apartments.value ?? []).filter(apartment => apartment.id === editingStay.value?.apartmentId)
 })
-const calendarStays = computed(() => stays.value ?? [])
+const calendarStays = computed(() => {
+  const bookings = stays.value ?? []
+  if (bookingView.value !== 'dates' || !onlyVika.value) return bookings
+
+  // Filter the last response before grouping while the updated query is loading.
+  const vikaId = vikaAccount.value?.id
+  return vikaId ? bookings.filter(stay => stay.apartment.managers?.some(manager => manager.id === vikaId)) : []
+})
 async function refreshStayDetails() {
   await refresh()
   if (selectedStay.value) selectedStay.value = (stays.value ?? []).find(stay => stay.id === selectedStay.value?.id) ?? selectedStay.value

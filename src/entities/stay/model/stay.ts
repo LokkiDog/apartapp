@@ -18,7 +18,7 @@ export interface Stay {
   cashAmountEur?: number | null
   cashTaskState?: 'none' | 'pending' | 'collected'
   apartmentId: string
-  apartment: { name: string; hotel: { name: string } }
+  apartment: { name: string; hotel: { name: string }; managers?: Array<{ id: string; name: string }> }
   hasCleaning?: boolean
   cleaning?: { id: string; status: string; scheduledOn: string } | null
   services?: Array<{
