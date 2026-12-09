@@ -261,6 +261,10 @@ export const stays = pgTable('stays', {
   icalUid: text('ical_uid'),
   icalSummary: text('ical_summary'),
   icalMissingCount: integer('ical_missing_count').notNull().default(0),
+  icalRemoteCheckInOn: date('ical_remote_check_in_on'),
+  icalRemoteCheckOutOn: date('ical_remote_check_out_on'),
+  icalLocallyEdited: boolean('ical_locally_edited').notNull().default(false),
+  icalDateConflict: boolean('ical_date_conflict').notNull().default(false),
   ...timestamps
 }, table => [
   check('stay_dates_order', sql`${table.checkOutOn} > ${table.checkInOn}`),
@@ -268,6 +272,7 @@ export const stays = pgTable('stays', {
   check('stay_guest_counts_valid', sql`(${table.source} = 'ical' AND ${table.adultCount} IS NULL AND ${table.childCount} IS NULL) OR (${table.adultCount} >= 1 AND ${table.childCount} >= 0)`),
   index('stays_guest_idx').on(table.guestId, table.organizationId, table.checkInOn),
   index('stay_report_dates_idx').on(table.organizationId, table.checkInOn, table.checkOutOn),
+  index('stay_ical_date_conflict_idx').on(table.organizationId).where(sql`${table.icalDateConflict}`),
   uniqueIndex('stay_ical_uid_unique').on(table.icalFeedId, table.icalUid).where(sql`${table.icalUid} IS NOT NULL`)
 ])
 
@@ -285,6 +290,12 @@ export const icalFeeds = pgTable('ical_feeds', {
   uniqueIndex('ical_feed_apartment_unique').on(table.apartmentId),
   index('ical_feed_org_enabled_idx').on(table.organizationId, table.enabled)
 ])
+
+export const icalIgnoredEvents = pgTable('ical_ignored_events', {
+  organizationId: uuid('organization_id').notNull().references(() => organizations.id),
+  feedId: uuid('feed_id').notNull().references(() => icalFeeds.id, { onDelete: 'cascade' }),
+  uid: text('uid').notNull()
+}, table => [primaryKey({ columns: [table.feedId, table.uid] })])
 
 export const icalConflicts = pgTable('ical_conflicts', {
   id: uuid('id').primaryKey().defaultRandom(),

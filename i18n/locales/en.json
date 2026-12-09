@@ -317,6 +317,13 @@
     "calendarUrl": "iCal URL"
   },
   "icalImport": {
+    "dateConflictTitle": "Dates changed in Booking.com · {hotel} · {apartment}",
+    "keepLocalDates": "Keep CRM dates",
+    "acceptBookingDates": "Accept Booking.com dates",
+    "dateOverlap": "The new dates overlap another booking.",
+    "dateConflictChanged": "The dates changed. Review the updated conflict.",
+    "deleteBookingWarning": "This removes the booking and any linked cleaning from the CRM. The Booking.com reservation stays in place.",
+    "guestCountsRequired": "Enter the number of adults and children",
     "title": "Booking.com iCal",
     "hint": "Paste the Booking.com iCal link. Dates sync automatically; enter the guest count separately.",
     "urlPlaceholder": "https://… .ics",
@@ -324,13 +331,13 @@
     "syncNow": "Sync now",
     "lastSync": "Last sync",
     "conflicts": "Booking conflicts",
-    "conflictTitle": "Overlapping stays · {apartment}",
+    "conflictTitle": "Overlapping stays · {hotel} · {apartment}",
     "bookingCalendar": "Booking.com",
-    "booking{brand}": "{brand}",
+    "bookingAparts": "{brand}",
     "guestsEnteredSeparately": "Enter the guest count separately",
     "same": "Same stay, dates changed",
     "different": "Different booking",
-    "keep{brand}": "Keep {brand} stay",
+    "keepAparts": "Keep {brand} stay",
     "bookingStaysActive": "Keep {brand} hides this event only in {brand}. The Booking.com reservation remains active.",
     "adminReview": "Admin review required",
     "waitAdmin": "This case was sent to an administrator.",
@@ -345,6 +352,10 @@
     "financialRows": "Financial entries",
     "guestsMissing": "Guest count not entered",
     "disconnect": "Disconnect",
+    "disconnectTitle": "Disconnect calendar sync?",
+    "disconnectDescription": "Delete the stays imported from the Booking.com calendar for this apartment? This cannot be undone.",
+    "disconnectAndKeep": "Disconnect and keep",
+    "disconnectAndDelete": "Disconnect and delete",
     "apartmentSettings": "Apartment settings"
   },
   "calendarExtra": {
@@ -1244,6 +1255,9 @@
     "noTask": "Task not assigned"
   },
   "bookingWorkspace": {
+    "view": "Booking view",
+    "grouping": "List grouping",
+    "calendarLayout": "Calendar layout",
     "list": "List",
     "timeline": "Timeline",
     "grid": "Grid",
@@ -1370,6 +1384,9 @@
       "apartmentPublicationSection": "{highlight}. Publication settings now have their own section below Integrations. The Booking.com panel matches the width of the form.",
       "compactUserSettings": "{highlight}. Headings and settings rows take up less space.",
       "bookingRowSpacing": "{highlight}. Highlighted rows have more room on the sides, with the same vertical spacing and button sizes.",
+      "bookingFiltersAndToolbar": "{highlight} are restored after reload for each user and organization. The apartment picker uses the full panel width. View and grouping controls are visually distinct.",
+      "bookingImportEdits": "{highlight} can be edited in the CRM. If the dates diverge, you can keep the CRM dates or accept the Booking.com dates.",
+      "bookingImportDisconnect": "{highlight}. When disconnecting, you can keep or delete imported bookings.",
       "vikaBookingDates": "{highlight}. In the By day list, dates without Vika’s bookings disappear as soon as the filter is selected.",
       "apartmentLinenSetting": "{highlight}. The automatic linen collection setting persists when you reopen the apartment."
     },
@@ -1406,6 +1423,9 @@
       "apartmentPublicationSection": "Apartment publication and integrations",
       "compactUserSettings": "User settings",
       "bookingRowSpacing": "Booking rows",
+      "bookingFiltersAndToolbar": "Booking filters",
+      "bookingImportEdits": "Bookings from Booking.com",
+      "bookingImportDisconnect": "Disconnecting Booking.com",
       "vikaBookingDates": "Vika-only filter",
       "apartmentLinenSetting": "Automatic linen collection in apartment settings"
     }

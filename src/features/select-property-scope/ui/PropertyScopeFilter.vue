@@ -21,7 +21,7 @@ const scopeLabelText = computed(() => props.scopeLabel || t('reports.scope'))
 const hotelId = defineModel<string>('hotelId', { required: true })
 const apartmentIds = defineModel<string[]>('apartmentIds', { required: true })
 
-const scopeOptions = computed(() => [
+const scopeOptions = computed<{ label: string; value: PropertyScope }[]>(() => [
   { label: t('scope.all'), value: 'all' },
   { label: t('scope.hotel'), value: 'hotel' },
   { label: t('scope.apartments'), value: 'apartments' }
@@ -32,17 +32,12 @@ const hotelOptions = computed(() => [
 ])
 const selectedApartments = computed(() => props.apartments.filter(apartment => apartmentIds.value.includes(apartment.id)))
 
-watch(scope, value => {
-  if (value === 'all') {
-    hotelId.value = 'all'
-    apartmentIds.value = []
-  } else if (value === 'hotel') {
-    hotelId.value = 'all'
-    apartmentIds.value = []
-  } else {
-    hotelId.value = 'all'
-  }
-})
+function changeScope(value: PropertyScope) {
+  if (scope.value === value) return
+  scope.value = value
+  hotelId.value = 'all'
+  if (value !== 'apartments') apartmentIds.value = []
+}
 
 function removeApartment(id: string) {
   apartmentIds.value = apartmentIds.value.filter(apartmentId => apartmentId !== id)
@@ -52,14 +47,14 @@ function removeApartment(id: string) {
 <template>
   <div class="property-scope-filter">
     <UFormField :label="scopeLabelText">
-      <USelect v-model="scope" :items="scopeOptions" class="w-full" />
+      <USelect :model-value="scope" :items="scopeOptions" class="w-full" @update:model-value="changeScope" />
     </UFormField>
 
     <UFormField v-if="scope === 'hotel'" :label="t('scope.hotelLabel')">
       <USelect v-model="hotelId" :items="hotelOptions" class="w-full" />
     </UFormField>
 
-    <UFormField v-else-if="scope === 'apartments'" :label="t('scope.apartmentsLabel')">
+    <UFormField v-else-if="scope === 'apartments'" :label="t('scope.apartmentsLabel')" class="property-scope-filter__apartment-field">
       <UAlert v-if="apartmentsError" color="error" variant="soft" :title="t('scope.loadError')" :description="t('scope.loadErrorDescription')" />
       <ApartmentSelect
         v-model="apartmentIds"

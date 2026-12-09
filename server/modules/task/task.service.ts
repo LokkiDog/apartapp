@@ -194,7 +194,7 @@ export async function deleteTask(actor: Actor, taskId: string) {
     const cash = await db.query.cashTaskDetails.findFirst({ where: eq(cashTaskDetails.taskId, taskId) })
     if (cash?.collectedAt) throw createError({ statusCode: 409, statusMessage: 'После получения наличных задачу нельзя удалить' })
   }
-  await deleteWorkRecord('task', taskId)
+  await deleteWorkRecord(actor.organizationId, 'task', taskId)
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'task.deleted', entityType: 'task', entityId: taskId })
   await publishTaskChange({ actor, taskId, assigneeIds: [task.assigneeId], reason: 'deleted' })
   return { ok: true }

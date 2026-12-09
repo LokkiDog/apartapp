@@ -18,7 +18,7 @@ export const changelog: Release[] = [
     version: '2026.12.09', date: '2026-12-09', status: 'released', title: 'bookingGuestsAndApartmentSettings',
     groups: [
       { kind: 'added', items: ['bookingGuestSelection', 'clientLinenControl'] },
-      { kind: 'improved', items: ['apartmentPublicationSection', 'compactUserSettings', 'bookingRowSpacing'] },
+      { kind: 'improved', items: ['bookingFiltersAndToolbar', 'bookingImportEdits', 'bookingImportDisconnect', 'apartmentPublicationSection', 'compactUserSettings', 'bookingRowSpacing'] },
       { kind: 'fixed', items: ['vikaBookingDates', 'apartmentLinenSetting'] }
     ]
   },

@@ -14,10 +14,11 @@ const props = defineProps<{
   open: boolean
   stay: Stay | null
   canEdit: boolean
+  canDelete: boolean
   canManageCleaning: boolean
   showServicePrices: boolean
 }>()
-const emit = defineEmits<{ 'update:open': [value: boolean]; edit: [stay: Stay]; saved: [] }>()
+const emit = defineEmits<{ 'update:open': [value: boolean]; edit: [stay: Stay]; delete: [stay: Stay]; saved: [] }>()
 const user = useCurrentUser()
 const { t, locale } = useI18n()
 const { formatMoney } = useMoneyFormat()
@@ -83,6 +84,12 @@ function editStay() {
   if (!props.stay) return
   isOpen.value = false
   emit('edit', props.stay)
+}
+
+function deleteStay() {
+  if (!props.stay) return
+  isOpen.value = false
+  emit('delete', props.stay)
 }
 
 async function saveGuests() {
@@ -188,7 +195,8 @@ async function saveGuests() {
     <template #footer>
       <div class="form-actions form-actions--footer">
         <UButton color="neutral" variant="ghost" @click="isOpen = false">{{ t('common.close') }}</UButton>
-        <UButton v-if="canEdit && stay?.source !== 'ical'" icon="i-lucide-pencil" @click="editStay">{{ t('calendar.editBooking') }}</UButton>
+        <UButton v-if="canDelete && stay" color="error" variant="ghost" icon="i-lucide-trash-2" @click="deleteStay">{{ t('common.delete') }}</UButton>
+        <UButton v-if="canEdit && stay" icon="i-lucide-pencil" @click="editStay">{{ t('calendar.editBooking') }}</UButton>
       </div>
     </template>
   </ResponsiveFormDialog>

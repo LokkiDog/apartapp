@@ -317,6 +317,13 @@
     "calendarUrl": "Ссылка iCal"
   },
   "icalImport": {
+    "dateConflictTitle": "Изменились даты в Booking.com · {hotel} · {apartment}",
+    "keepLocalDates": "Оставить даты в CRM",
+    "acceptBookingDates": "Принять даты Booking.com",
+    "dateOverlap": "Новые даты пересекаются с другой бронью.",
+    "dateConflictChanged": "Даты изменились. Проверьте обновлённый конфликт.",
+    "deleteBookingWarning": "Бронь удалится из CRM вместе со связанной уборкой, если она есть. Бронь в Booking.com сохранится.",
+    "guestCountsRequired": "Укажите число взрослых и детей",
     "title": "Booking.com iCal",
     "hint": "Вставьте ссылку календаря iCal из Booking.com. Даты будут импортироваться автоматически; число гостей укажите отдельно.",
     "urlPlaceholder": "https://… .ics",
@@ -324,13 +331,13 @@
     "syncNow": "Синхронизировать",
     "lastSync": "Последняя синхронизация",
     "conflicts": "Конфликты бронирований",
-    "conflictTitle": "Пересечение · {apartment}",
+    "conflictTitle": "Пересечение · {hotel} · {apartment}",
     "bookingCalendar": "Booking.com",
-    "booking{brand}": "{brand}",
+    "bookingAparts": "Бронирование в {brand}",
     "guestsEnteredSeparately": "Число гостей указывается отдельно",
     "same": "Это тот же заезд",
     "different": "Другое бронирование",
-    "keep{brand}": "Оставить {brand}",
+    "keepAparts": "Оставить {brand}",
     "bookingStaysActive": "Решение «Оставить {brand}» скроет событие только в {brand}. Бронирование в Booking.com останется активным.",
     "adminReview": "Нужно решение администратора",
     "waitAdmin": "Случай передан администратору.",
@@ -345,6 +352,10 @@
     "financialRows": "Финансовые записи",
     "guestsMissing": "Гости не указаны",
     "disconnect": "Отключить",
+    "disconnectTitle": "Отключить синхронизацию?",
+    "disconnectDescription": "Удалить визиты, импортированные из календаря Booking.com для этого апартамента? Удаление нельзя отменить.",
+    "disconnectAndKeep": "Отключить и оставить",
+    "disconnectAndDelete": "Отключить и удалить",
     "apartmentSettings": "Настройки апартамента"
   },
   "calendarExtra": {
@@ -1036,8 +1047,8 @@
     "today": "Сегодня",
     "previous": "Предыдущий период",
     "next": "Следующий период",
-    "byDates": "По датам",
-    "byApartments": "По апартам",
+    "byDates": "По датам",
+    "byApartments": "По апартам",
     "calendar": "Календарь",
     "month": "Месяц",
     "week": "Неделя",
@@ -1244,6 +1255,9 @@
     "noTask": "Задача не назначена"
   },
   "bookingWorkspace": {
+    "view": "Вид бронирований",
+    "grouping": "Группировка списка",
+    "calendarLayout": "Вид календаря",
     "list": "Список",
     "timeline": "Лента",
     "grid": "Сетка",
@@ -1370,6 +1384,9 @@
       "apartmentPublicationSection": "{highlight}. Настройка публикации теперь находится в отдельном блоке под «Интеграциями». Блок Booking.com выровнен по ширине формы.",
       "compactUserSettings": "{highlight}. Заголовки и строки настроек стали компактнее.",
       "bookingRowSpacing": "{highlight}. Внутри подсветки появились боковые отступы. Вертикальные отступы и размеры кнопок сохранились.",
+      "bookingFiltersAndToolbar": "{highlight} восстанавливаются после перезагрузки отдельно для каждого пользователя и организации. Поле выбора апартаментов занимает всю ширину панели. Выбор вида и группировка разделены.",
+      "bookingImportEdits": "{highlight} можно редактировать в CRM. Если даты в Booking.com и CRM разошлись, можно оставить свои даты или принять даты Booking.com.",
+      "bookingImportDisconnect": "{highlight}. При отключении интеграции можно сохранить или удалить импортированные бронирования.",
       "vikaBookingDates": "{highlight}. В списке «По дням» даты без бронирований Вики скрываются сразу после включения фильтра.",
       "apartmentLinenSetting": "{highlight}. Настройка автоматического сбора белья сохраняется при повторном открытии апартамента."
     },
@@ -1406,6 +1423,9 @@
       "apartmentPublicationSection": "Публикация и интеграции апартамента",
       "compactUserSettings": "Настройки пользователя",
       "bookingRowSpacing": "Строки бронирований",
+      "bookingFiltersAndToolbar": "Фильтры бронирований",
+      "bookingImportEdits": "Бронирования из Booking.com",
+      "bookingImportDisconnect": "Отключение Booking.com",
       "vikaBookingDates": "Фильтр «Только Викины»",
       "apartmentLinenSetting": "Автосбор белья в настройках апартамента"
     }

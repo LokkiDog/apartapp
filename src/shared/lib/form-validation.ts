@@ -57,7 +57,8 @@ function issueMessage(issue: z.core.$ZodIssue, t: Translate) {
     'Неверный номер телефона': 'profileDetails.invalidPhone',
     'Укажите адрес сайта без пути': 'siteSettings.invalidAddress',
     'Недопустимый короткий адрес': 'siteSettings.invalidSlug',
-    'Выберите профиль': 'siteSettings.chooseProfile'
+    'Выберите профиль': 'siteSettings.chooseProfile',
+    'Укажите число взрослых и детей': 'icalImport.guestCountsRequired'
   }
   const translationKey = customMessages[issue.message]
   return translationKey ? t(translationKey) : t('validation.invalid')

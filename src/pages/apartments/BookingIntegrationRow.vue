@@ -9,6 +9,7 @@ const { t } = useI18n()
 const user = useCurrentUser()
 type Feed = { apartmentId: string; url: string; enabled: boolean; lastSyncedAt: string | null; lastError: string }
 const open = ref(false)
+const confirmDisconnect = ref(false)
 const url = ref('')
 const busy = ref(false)
 const message = ref('')
@@ -23,14 +24,33 @@ const hasError = computed(() => Boolean(loadError.value || feed.value?.lastError
 const statusLabel = computed(() => loading.value ? t('integrations.loading') : hasError.value ? t('integrations.error') : feed.value?.enabled ? t('integrations.connected') : t('integrations.disconnected'))
 watch(feed, value => { url.value = value?.url ?? '' }, { immediate: true })
 watch(open, value => {
-  if (value) { url.value = feed.value?.url ?? ''; message.value = '' }
+  if (value) {
+    url.value = feed.value?.url ?? ''
+    message.value = ''
+    confirmDisconnect.value = false
+  }
 })
 
-async function save(nextUrl = url.value) {
-  busy.value = true; message.value = ''
+function requestDisconnect() {
+  message.value = ''
+  confirmDisconnect.value = true
+}
+
+function submitUrl() {
+  const nextUrl = url.value.trim()
+  if (nextUrl) return save(nextUrl)
+  if (feed.value?.enabled) requestDisconnect()
+}
+
+async function save(nextUrl: string, deleteImportedStays = false) {
+  if (busy.value) return
+  busy.value = true
+  message.value = ''
   try {
-    await $fetch(`/api/calendar-import/${props.apartmentId}`, { method: 'PUT', body: { url: nextUrl.trim() } })
-    await refresh(); emit('synced')
+    await $fetch(`/api/calendar-import/${props.apartmentId}`, { method: 'PUT', body: { url: nextUrl, deleteImportedStays } })
+    await refresh()
+    emit('synced')
+    if (!nextUrl) open.value = false
   } catch (error: any) { message.value = error?.data?.statusMessage || t('common.error') }
   finally { busy.value = false }
 }
@@ -51,9 +71,13 @@ async function sync() {
       <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-[var(--color-muted)] rtl:rotate-180" />
     </button>
 
-    <ResponsiveFormDialog v-model:open="open" title="Booking.com" :description="apartmentName" :modal="true" :overlay="true">
+    <ResponsiveFormDialog :open="open" :title="confirmDisconnect ? t('icalImport.disconnectTitle') : 'Booking.com'" :description="apartmentName" :dismissible="!busy" :modal="true" :overlay="true" @update:open="!busy && (open = $event)">
       <template #body>
-        <form :id="`booking-integration-${apartmentId}`" class="space-y-4" @submit.prevent="save()">
+        <div v-if="confirmDisconnect" class="space-y-3">
+          <p class="text-sm text-[var(--color-muted)]">{{ t('icalImport.disconnectDescription') }}</p>
+          <UAlert v-if="message" color="error" role="alert" :description="message" />
+        </div>
+        <form v-else :id="`booking-integration-${apartmentId}`" class="space-y-4" @submit.prevent="submitUrl">
           <p class="text-sm text-[var(--color-muted)]">{{ t('icalImport.hint') }}</p>
           <UAlert v-if="loadError" color="error" orientation="horizontal" variant="soft" :title="t('common.error')">
             <template #actions><UButton color="error" variant="ghost" type="button" class="min-h-11" :loading="loading" @click="refresh()">{{ t('integrations.retry') }}</UButton></template>
@@ -65,14 +89,19 @@ async function sync() {
           <p v-else-if="feed?.lastSyncedAt" class="text-sm text-[var(--color-muted)]">{{ t('icalImport.lastSync') }}: {{ new Date(feed.lastSyncedAt).toLocaleString() }}</p>
           <div v-if="feed?.enabled" class="flex flex-wrap gap-2">
             <UButton type="button" color="neutral" variant="soft" icon="i-lucide-refresh-cw" class="min-h-11" :loading="busy" :disabled="busy || loading || Boolean(loadError)" @click="sync">{{ t('icalImport.syncNow') }}</UButton>
-            <UButton type="button" color="neutral" variant="ghost" class="min-h-11" :disabled="busy || loading || Boolean(loadError)" @click="save('')">{{ t('icalImport.disconnect') }}</UButton>
+            <UButton type="button" color="neutral" variant="ghost" class="min-h-11" :disabled="busy || loading || Boolean(loadError)" @click="requestDisconnect">{{ t('icalImport.disconnect') }}</UButton>
           </div>
           <UAlert v-if="message" color="error" role="alert" :description="message" />
         </form>
       </template>
       <template #footer>
-        <div class="form-actions form-actions--footer">
-          <UButton color="neutral" variant="ghost" class="min-h-11" @click="open = false">{{ t('common.cancel') }}</UButton>
+        <div v-if="confirmDisconnect" class="form-actions form-actions--footer">
+          <UButton color="neutral" variant="ghost" class="min-h-11 max-sm:col-span-2" :disabled="busy" @click="confirmDisconnect = false">{{ t('common.cancel') }}</UButton>
+          <UButton color="neutral" variant="soft" class="min-h-11" :disabled="busy" @click="save('')">{{ t('icalImport.disconnectAndKeep') }}</UButton>
+          <UButton color="error" class="min-h-11" :disabled="busy" @click="save('', true)">{{ t('icalImport.disconnectAndDelete') }}</UButton>
+        </div>
+        <div v-else class="form-actions form-actions--footer">
+          <UButton color="neutral" variant="ghost" class="min-h-11" :disabled="busy" @click="open = false">{{ t('common.cancel') }}</UButton>
           <UButton type="submit" :form="`booking-integration-${apartmentId}`" class="min-h-11" :loading="busy" :disabled="busy || loading || Boolean(loadError)">{{ feed?.enabled ? t('common.save') : t('icalImport.connect') }}</UButton>
         </div>
       </template>

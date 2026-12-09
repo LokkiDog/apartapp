@@ -479,7 +479,7 @@ export async function deleteCleaning(actor: Actor, cleaningId: string, input?: u
     throw createError({ statusCode: 409, statusMessage: 'Выберите, сохранить или удалить связанные проблемы', data: { problemCount: cleaning.problems.length } })
   }
   const beforeEvent = await cleaningEventSnapshot(cleaningId)
-  await deleteWorkRecord('cleaning', cleaningId, { deleteProblems: disposition === 'delete' })
+  await deleteWorkRecord(actor.organizationId, 'cleaning', cleaningId, { deleteProblems: disposition === 'delete' })
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'cleaning.deleted', entityType: 'cleaning', entityId: cleaningId, payload: { problemDisposition: cleaning.problems.length ? disposition : null } })
   if (beforeEvent) await publishCleaningChange({ actor, before: beforeEvent, reason: 'deleted' })
   return { ok: true }

@@ -8,6 +8,7 @@ withDefaults(defineProps<{
   showGuestDetails?: boolean
   showFinancialDetails?: boolean
   canEdit?: boolean
+  canDeleteBooking?: (stay: Stay) => boolean
   canManageCleaning?: boolean
 }>(), {
   showGuestDetails: false,
@@ -15,7 +16,7 @@ withDefaults(defineProps<{
   canEdit: false,
   canManageCleaning: false
 })
-const emit = defineEmits<{ edit: [stay: Stay] }>()
+const emit = defineEmits<{ edit: [stay: Stay]; delete: [stay: Stay] }>()
 
 const departureStyle = { backgroundColor: 'var(--calendar-departure-bg)', color: 'var(--calendar-departure-ink)', '--departure-color': 'var(--calendar-departure-ink)' }
 const arrivalStyle = { backgroundColor: 'var(--calendar-arrival-bg)', color: 'var(--calendar-arrival-ink)', borderLeftColor: 'var(--calendar-arrival-ink)' }
@@ -39,10 +40,12 @@ const arrivalStyle = { backgroundColor: 'var(--calendar-arrival-bg)', color: 'va
       :show-guest-details="showGuestDetails"
       :show-financial-details="showFinancialDetails"
       :can-edit="canEdit"
+      :can-delete="canDeleteBooking?.(marker.departureStay)"
       :can-manage-cleaning="canManageCleaning"
       :show-cleaning-marker="true"
       :show-service-icons="false"
       @edit="emit('edit', $event)"
+      @delete="emit('delete', $event)"
     />
     <StayCalendarPopover
       v-if="marker.arrivalStay"
@@ -54,10 +57,12 @@ const arrivalStyle = { backgroundColor: 'var(--calendar-arrival-bg)', color: 'va
       :show-guest-details="showGuestDetails"
       :show-financial-details="showFinancialDetails"
       :can-edit="canEdit"
+      :can-delete="canDeleteBooking?.(marker.arrivalStay)"
       :can-manage-cleaning="canManageCleaning"
       :show-cleaning-marker="false"
       :show-service-icons="true"
       @edit="emit('edit', $event)"
+      @delete="emit('delete', $event)"
     />
   </div>
 </template>

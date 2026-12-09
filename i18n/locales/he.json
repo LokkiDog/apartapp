@@ -317,6 +317,13 @@
     "calendarUrl": "קישור iCal"
   },
   "icalImport": {
+    "dateConflictTitle": "התאריכים השתנו ב־Booking.com · {hotel} · {apartment}",
+    "keepLocalDates": "השארת התאריכים ב־CRM",
+    "acceptBookingDates": "קבלת התאריכים מ־Booking.com",
+    "dateOverlap": "התאריכים החדשים חופפים להזמנה אחרת.",
+    "dateConflictChanged": "התאריכים השתנו. יש לבדוק שוב את ההתנגשות.",
+    "deleteBookingWarning": "ההזמנה והניקיון המשויך, אם קיים, יימחקו מה־CRM. ההזמנה ב־Booking.com תישאר.",
+    "guestCountsRequired": "יש להזין את מספר המבוגרים והילדים",
     "title": "Booking.com iCal",
     "hint": "הדביקו קישור iCal של Booking.com. התאריכים מסתנכרנים אוטומטית; יש להזין את מספר האורחים בנפרד.",
     "urlPlaceholder": "https://… .ics",
@@ -324,13 +331,13 @@
     "syncNow": "סנכרון עכשיו",
     "lastSync": "סנכרון אחרון",
     "conflicts": "התנגשויות בהזמנות",
-    "conflictTitle": "שהיות חופפות · {apartment}",
+    "conflictTitle": "שהיות חופפות · {hotel} · {apartment}",
     "bookingCalendar": "Booking.com",
-    "booking{brand}": "{brand}",
+    "bookingAparts": "{brand}",
     "guestsEnteredSeparately": "יש להזין את מספר האורחים בנפרד",
     "same": "אותה שהייה, התאריכים השתנו",
     "different": "הזמנה אחרת",
-    "keep{brand}": "השארת שהיית {brand}",
+    "keepAparts": "השארת שהיית {brand}",
     "bookingStaysActive": "האירוע יוסתר ב-{brand} בלבד. ההזמנה ב-Booking.com תישאר פעילה.",
     "adminReview": "נדרשת בדיקת מנהל",
     "waitAdmin": "המקרה הועבר למנהל.",
@@ -345,6 +352,10 @@
     "financialRows": "רשומות פיננסיות",
     "guestsMissing": "מספר האורחים לא הוזן",
     "disconnect": "ניתוק",
+    "disconnectTitle": "לנתק את סנכרון היומן?",
+    "disconnectDescription": "למחוק את השהיות שיובאו מיומן Booking.com לדירה זו? לא ניתן לבטל את המחיקה.",
+    "disconnectAndKeep": "ניתוק ושמירה",
+    "disconnectAndDelete": "ניתוק ומחיקה",
     "apartmentSettings": "הגדרות הדירה"
   },
   "calendarExtra": {
@@ -1244,6 +1255,9 @@
     "noTask": "לא הוקצתה משימה"
   },
   "bookingWorkspace": {
+    "view": "תצוגת הזמנות",
+    "grouping": "קיבוץ רשימה",
+    "calendarLayout": "תצוגת לוח שנה",
     "list": "רשימה",
     "timeline": "ציר זמן",
     "grid": "לוח חודשי",
@@ -1370,6 +1384,9 @@
       "apartmentPublicationSection": "{highlight}. להגדרות הפרסום יש אזור נפרד מתחת לאינטגרציות. אזור Booking.com מוצג ברוחב הטופס.",
       "compactUserSettings": "{highlight}. הכותרות ושורות ההגדרות מוצגות בצורה קומפקטית יותר.",
       "bookingRowSpacing": "{highlight}. נוספו שוליים פנימיים בצדי ההדגשה, והמרווחים האנכיים וגודל הכפתורים נשמרו.",
+      "bookingFiltersAndToolbar": "{highlight} משוחזרים לאחר טעינה מחדש עבור כל משתמש וארגון. בורר הדירות ממלא את כל רוחב חלונית הסינון. בחירת התצוגה והקיבוץ הופרדו.",
+      "bookingImportEdits": "אפשר לערוך {highlight} במערכת. כשהתאריכים שונים, אפשר לשמור את התאריכים במערכת או לקבל את התאריכים מ־Booking.com.",
+      "bookingImportDisconnect": "{highlight}. בעת ניתוק החיבור אפשר לשמור או למחוק את ההזמנות שיובאו.",
       "vikaBookingDates": "{highlight}. בתצוגה לפי ימים, תאריכים ללא הזמנות של ויקה מוסתרים מיד עם הפעלת הסינון.",
       "apartmentLinenSetting": "{highlight}. הגדרת איסוף הכביסה האוטומטי נשמרת כשפותחים שוב את כרטיס הדירה."
     },
@@ -1406,6 +1423,9 @@
       "apartmentPublicationSection": "פרסום דירות ואינטגרציות",
       "compactUserSettings": "הגדרות משתמש",
       "bookingRowSpacing": "שורות ההזמנות",
+      "bookingFiltersAndToolbar": "מסנני ההזמנות",
+      "bookingImportEdits": "הזמנות מ־Booking.com",
+      "bookingImportDisconnect": "ניתוק Booking.com",
       "vikaBookingDates": "סינון ההזמנות של ויקה",
       "apartmentLinenSetting": "איסוף כביסה אוטומטי בהגדרות הדירה"
     }

@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{
   showGuestDetails?: boolean
   showFinancialDetails?: boolean
   canEdit?: boolean
+  canDelete?: boolean
   canManageCleaning?: boolean
   showCleaningMarker?: boolean
   showServiceIcons?: boolean
@@ -36,11 +37,12 @@ const props = withDefaults(defineProps<{
   showGuestDetails: false,
   showFinancialDetails: false,
   canEdit: false,
+  canDelete: false,
   canManageCleaning: false,
   showCleaningMarker: true,
   showServiceIcons: true
 })
-const emit = defineEmits<{ edit: [stay: Stay] }>()
+const emit = defineEmits<{ edit: [stay: Stay]; delete: [stay: Stay] }>()
 const { t, locale } = useI18n()
 const { formatMoney } = useMoneyFormat()
 
@@ -58,9 +60,10 @@ const guestCount = computed(() => props.stay.adultCount === null || props.stay.c
 const guestBreakdown = computed(() => guestCount.value === null ? t('icalImport.guestsEnteredSeparately') : `${guestCount.value} · ${props.stay.adultCount}${props.stay.childCount ? `, ${props.stay.childCount} ${t('calendar.children').toLocaleLowerCase()}` : ''}`)
 const servicesLabel = computed(() => props.stay.services?.map(service => localizedName(service.nameSnapshot, service.nameTranslationsSnapshot, locale.value)).join(', ') ?? '')
 
-function editStay() {
+function selectAction(action: 'edit' | 'delete') {
   isOpen.value = false
-  emit('edit', props.stay)
+  if (action === 'edit') emit('edit', props.stay)
+  else emit('delete', props.stay)
 }
 </script>
 
@@ -123,7 +126,11 @@ function editStay() {
             <p v-if="stay.cashAmountEur !== null && stay.cashAmountEur !== undefined"><strong>{{ t('calendar.cash') }}:</strong> {{ formatMoney(stay.cashAmountEur) }}</p>
           </div>
 
-          <div class="grid gap-2"><UButton v-if="canEdit" block color="neutral" variant="soft" icon="i-lucide-pencil" @click="editStay">{{ t('calendar.editBooking') }}</UButton><UButton v-if="canManageCleaning" block color="primary" variant="soft" icon="i-lucide-broom" :to="hasCleaning ? `/cleanings/${encodeURIComponent(stay.cleaning!.id)}` : `/work?stayId=${encodeURIComponent(stay.id)}`">{{ hasCleaning ? t('work.open') : t('common.assignCleaning') }}</UButton></div>
+          <div v-if="canEdit || canManageCleaning || canDelete" class="grid gap-2">
+            <UButton v-if="canEdit" block color="neutral" variant="soft" icon="i-lucide-pencil" @click="selectAction('edit')">{{ t('calendar.editBooking') }}</UButton>
+            <UButton v-if="canManageCleaning" block color="primary" variant="soft" icon="i-lucide-broom" :to="hasCleaning ? `/cleanings/${encodeURIComponent(stay.cleaning!.id)}` : `/work?stayId=${encodeURIComponent(stay.id)}`">{{ hasCleaning ? t('work.open') : t('common.assignCleaning') }}</UButton>
+            <UButton v-if="canDelete" block color="error" variant="ghost" icon="i-lucide-trash-2" class="min-h-11" @click="selectAction('delete')">{{ t('calendar.deleteBooking') }}</UButton>
+          </div>
         </div>
       </article>
     </template>

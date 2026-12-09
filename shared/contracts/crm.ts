@@ -132,7 +132,24 @@ function validateStayDates(value: { checkInOn: string; checkOutOn: string }, con
 }
 
 export const stayInputSchema = stayFieldsSchema.superRefine(validateStayDates)
+export const importedStayInputSchema = stayFieldsSchema.extend({
+  adultCount: stayFieldsSchema.shape.adultCount.nullable(),
+  childCount: stayFieldsSchema.shape.childCount.nullable()
+}).superRefine((value, context) => {
+  validateStayDates(value, context)
+  if ((value.adultCount === null) !== (value.childCount === null)) {
+    const field = value.adultCount === null ? 'adultCount' : 'childCount'
+    context.addIssue({ code: 'custom', path: [field], message: 'Укажите число взрослых и детей' })
+  }
+})
 export const stayCreateInputSchema = stayFieldsSchema.extend({ guestId: z.uuid().optional() }).superRefine(validateStayDates)
+
+const stayDatesSchema = stayFieldsSchema.pick({ checkInOn: true, checkOutOn: true }).superRefine(validateStayDates)
+export const icalDateDecisionSchema = z.object({
+  decision: z.enum(['keep_local_dates', 'accept_booking_dates']),
+  local: stayDatesSchema,
+  remote: stayDatesSchema
+})
 
 const optionalApartmentIdsSchema = z.preprocess(value => {
   if (value === undefined || value === null || value === '') return undefined

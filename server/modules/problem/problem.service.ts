@@ -117,7 +117,7 @@ export async function resolveProblem(actor: Actor, problemId: string, input: unk
   const active = await db.query.tasks.findFirst({ where: and(eq(tasks.problemId, problemId), inArray(tasks.status, ['open', 'in_progress', 'resolved'])) })
   if (active && !data.taskDisposition) throw createError({ statusCode: 409, statusMessage: 'Выберите, отменить или удалить связанную задачу' })
   if (active?.id && data.taskDisposition === 'delete') {
-    await deleteWorkRecord('task', active.id)
+    await deleteWorkRecord(actor.organizationId, 'task', active.id)
     await publishTaskChange({ actor, taskId: active.id, assigneeIds: [active.assigneeId], reason: 'deleted' })
   }
   if (active?.id && data.taskDisposition === 'cancel') {
@@ -163,7 +163,7 @@ export async function deleteProblem(actor: Actor, problemId: string) {
   const problem = await requireProblem(actor, problemId)
   const solutionTasks = await db.select({ id: tasks.id, assigneeId: tasks.assigneeId }).from(tasks).where(and(eq(tasks.organizationId, actor.organizationId), eq(tasks.problemId, problemId)))
   for (const task of solutionTasks) {
-    await deleteWorkRecord('task', task.id)
+    await deleteWorkRecord(actor.organizationId, 'task', task.id)
     await publishTaskChange({ actor, taskId: task.id, assigneeIds: [task.assigneeId], reason: 'deleted' })
   }
   const storageKeys = await db.transaction(async tx => {

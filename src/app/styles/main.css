@@ -5428,6 +5428,29 @@ html[dir="rtl"] .dashboard-page-header__actions {
 .bookings-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--color-surface); border-bottom: 1px solid var(--color-line); flex-shrink: 0; }
 .bookings-toolbar button, .bookings-toolbar [role="combobox"] { min-height: 36px; cursor: pointer; }
 .bookings-toolbar__views, .bookings-toolbar__subviews, .bookings-toolbar__options, .bookings-toolbar__navigation, .bookings-toolbar__actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.bookings-toolbar__views {
+  gap: 0;
+  border-radius: 10px;
+  background: var(--color-primary-soft);
+}
+.bookings-toolbar__views > button { flex: 1 1 auto; justify-content: center; }
+.bookings-toolbar__subviews {
+  gap: 0;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--color-line);
+}
+.bookings-toolbar__subviews > button { position: relative; }
+.bookings-toolbar__subviews > button[aria-pressed="true"] { color: var(--color-primary-strong); }
+.bookings-toolbar__subviews > button[aria-pressed="true"]::after {
+  position: absolute;
+  inset-inline: 7px;
+  inset-block-end: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  content: "";
+}
+.bookings-toolbar__calendar-icon { display: none; }
 .bookings-toolbar__navigation { justify-content: center; }
 .bookings-toolbar__date { font-size: 13px; font-weight: 650; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
 .bookings-toolbar__period { width: 100px; }
@@ -5487,6 +5510,41 @@ html[dir="rtl"] .dashboard-page-header__actions {
   .bookings-toolbar__events { flex: 1; min-width: 0; width: auto; }
   .bookings-toolbar__actions { margin-inline-start: 0; }
   .bookings-toolbar__actions > button { min-width: 44px; justify-content: center; }
+  .bookings-toolbar--list { flex-wrap: nowrap; }
+  .bookings-toolbar--list :is(.bookings-toolbar__views, .bookings-toolbar__subviews) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .bookings-toolbar--list :is(.bookings-toolbar__views, .bookings-toolbar__subviews) > button {
+    min-width: 44px;
+    justify-content: center;
+    padding-inline: 6px;
+    font-size: .75rem;
+  }
+  .bookings-toolbar--list .bookings-toolbar__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bookings-toolbar--list .bookings-toolbar__actions { margin-inline-start: auto; }
+  .bookings-toolbar--list .bookings-toolbar__filter {
+    position: relative;
+    width: 44px;
+  }
+  .bookings-toolbar--list .bookings-toolbar__filter-count {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-end: 2px;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 375px) {
+  .bookings-toolbar--list { padding-inline: 4px; }
+  .bookings-toolbar--list .bookings-toolbar__subviews { padding-inline-start: 3px; }
+  .bookings-toolbar--list .bookings-toolbar__subviews > button { padding-inline: 4px; }
+  .bookings-toolbar--list .bookings-toolbar__calendar-label { display: none; }
+  .bookings-toolbar--list .bookings-toolbar__calendar-icon { display: inline-block; }
 }
 
 /* Keep a guest label readable when a long booking starts off screen. */

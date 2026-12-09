@@ -1,10 +1,10 @@
-import { and, eq, exists, gt, inArray, lt, ne, not, or } from 'drizzle-orm'
+import { and, eq, exists, gt, inArray, isNull, lt, not, or } from 'drizzle-orm'
 import Decimal from 'decimal.js'
-import { stayCreateInputSchema, stayInputSchema, type StayListQuery } from '@contracts/crm'
+import { importedStayInputSchema, stayCreateInputSchema, stayInputSchema, type StayListQuery } from '@contracts/crm'
 import { canManageApartment, isAssignedToApartment, managedApartmentIds, requireRole, type Actor } from '../../infrastructure/auth/actor'
 import { writeAuditLog } from '../../infrastructure/audit/log'
 import { db } from '../../infrastructure/database/client'
-import { apartmentManagers, cashTaskDetails, cleaningAssignments, cleanings, financialEntries, inventoryLots, inventoryMovements, specialServices, stayServices, stays, users } from '../../infrastructure/database/schema'
+import { apartmentManagers, cashTaskDetails, cleanings, financialEntries, icalIgnoredEvents, specialServices, stayServices, stays, tasks, users } from '../../infrastructure/database/schema'
 import { administratorsForOrganization, notifyUsers } from '../../infrastructure/notification/publish'
 import { createFinancialEntry } from '../finance/finance.service'
 import { serializeApartment } from '../apartment/apartment-view'
@@ -13,6 +13,11 @@ import { refreshAutomaticCleaningUrgency } from '../cleaning/cleaning-urgency'
 import { reconcileCleaningGuestPreparation } from '../cleaning/guest-preparation'
 import { syncCashTasksForStay } from '../task/cash-task.service'
 import { getSelectedStayGuest, resolveStayGuest } from '../guest/guest.service'
+import { assertNoStayOverlap, lockBookingApartment } from './stay-scheduling'
+import { deleteWorkRecordData, removeWorkRecordFiles } from '../work/work-record.service'
+import { sofiaToday } from '../cleaning/checklist-template'
+import { publishCleaningChange } from '../cleaning/cleaning-events'
+import type { Connection } from '../auth/email-reservation'
 
 function visibleStay<T extends { guestId: string | null }>(actor: Actor, stay: T) {
   if (actor.guestsEnabled && actor.roles.includes('administrator')) return stay
@@ -20,16 +25,9 @@ function visibleStay<T extends { guestId: string | null }>(actor: Actor, stay: T
   return visible
 }
 
-async function assertNoOverlap(organizationId: string, apartmentId: string, checkInOn: string, checkOutOn: string, exceptId?: string) {
-  const criteria = [eq(stays.organizationId, organizationId), eq(stays.apartmentId, apartmentId), eq(stays.state, 'active'), lt(stays.checkInOn, checkOutOn), gt(stays.checkOutOn, checkInOn)]
-  if (exceptId) criteria.push(ne(stays.id, exceptId))
-  const conflict = await db.query.stays.findFirst({ where: and(...criteria) })
-  if (conflict) throw createError({ statusCode: 409, statusMessage: 'Заезд пересекается с существующим бронированием' })
-}
-
-async function serviceSnapshots(serviceIds: string[], organizationId: string) {
+async function serviceSnapshots(serviceIds: string[], organizationId: string, connection: Connection | typeof db = db) {
   if (!serviceIds.length) return []
-  const services = await db.select().from(specialServices).where(and(eq(specialServices.organizationId, organizationId), inArray(specialServices.id, serviceIds), eq(specialServices.active, true)))
+  const services = await connection.select().from(specialServices).where(and(eq(specialServices.organizationId, organizationId), inArray(specialServices.id, serviceIds), eq(specialServices.active, true)))
   if (services.length !== serviceIds.length) throw createError({ statusCode: 400, statusMessage: 'Некоторые услуги недоступны' })
   return services
 }
@@ -105,11 +103,12 @@ export async function createStay(actor: Actor, input: unknown) {
   requireRole(actor, 'administrator', 'manager')
   const data = stayCreateInputSchema.parse(input)
   if (!(await isAssignedToApartment(actor, data.apartmentId))) throw createError({ statusCode: 403, statusMessage: 'Бронирование можно создать только для своего апартамента' })
-  await assertNoOverlap(actor.organizationId, data.apartmentId, data.checkInOn, data.checkOutOn)
   const services = await serviceSnapshots(data.serviceIds, actor.organizationId)
   const cashAmountEur = data.cashAmountEur ?? Number(services.reduce((sum, service) => sum.plus(service.priceEur), new Decimal(0)).toDecimalPlaces(2))
   const { serviceIds: _serviceIds, guestId: selectedGuestId, ...stayData } = data
   const stay = await db.transaction(async tx => {
+    await lockBookingApartment(tx, actor.organizationId, data.apartmentId)
+    await assertNoStayOverlap(tx, actor.organizationId, data.apartmentId, data.checkInOn, data.checkOutOn)
     const guest = selectedGuestId ? await getSelectedStayGuest(tx, actor, selectedGuestId) : null
     const guestId = guest?.id ?? await resolveStayGuest(tx, actor.organizationId, data.guestName, data.guestPhone, data.guestEmail ?? '')
     const guestDetails = guest ? { guestName: guest.name, guestPhone: guest.phone, guestEmail: guest.email } : {}
@@ -131,37 +130,58 @@ export async function createStay(actor: Actor, input: unknown) {
 }
 
 export async function updateStay(actor: Actor, stayId: string, input: unknown) {
-  const data = stayInputSchema.parse(input)
-  const existing = await db.query.stays.findFirst({ where: and(eq(stays.id, stayId), eq(stays.organizationId, actor.organizationId)), with: { services: true } })
-  if (!existing) throw createError({ statusCode: 404, statusMessage: 'Заезд не найден' })
-  if (!(await canManageApartment(actor, existing.apartmentId))) throw createError({ statusCode: 403, statusMessage: 'Нет доступа к заезду' })
-  if (data.apartmentId !== existing.apartmentId) throw createError({ statusCode: 400, statusMessage: 'Апартамент существующего заезда изменить нельзя' })
-  await assertNoOverlap(actor.organizationId, existing.apartmentId, data.checkInOn, data.checkOutOn, stayId)
-  const requestedServiceIds = new Set(data.serviceIds)
-  const existingByServiceId = new Map(existing.services.map(service => [service.specialServiceId, service]))
-  const addedServices = await serviceSnapshots(data.serviceIds.filter(serviceId => !existingByServiceId.has(serviceId)), actor.organizationId)
-  const retainedServices = existing.services.filter(service => requestedServiceIds.has(service.specialServiceId))
-  const selectedServiceTotal = retainedServices.reduce((sum, service) => sum.plus(service.priceEurSnapshot), new Decimal(0))
-    .plus(addedServices.reduce((sum, service) => sum.plus(service.priceEur), new Decimal(0)))
-  const cashAmountEur = data.cashAmountEur ?? Number(selectedServiceTotal.toDecimalPlaces(2))
-  const { serviceIds: _serviceIds, ...stayData } = data
-  const removedServices = existing.services.filter(service => !requestedServiceIds.has(service.specialServiceId))
+  requireRole(actor, 'administrator', 'manager')
+  const { organizationId } = actor
+  const where = and(eq(stays.id, stayId), eq(stays.organizationId, organizationId))
+  const target = await db.query.stays.findFirst({ where, columns: { apartmentId: true } })
+  if (!target) throw createError({ statusCode: 404, statusMessage: 'Заезд не найден' })
+  if (!(await canManageApartment(actor, target.apartmentId))) throw createError({ statusCode: 403, statusMessage: 'Нет доступа к заезду' })
 
-  const updated = await db.transaction(async tx => {
-    const [updatedStay] = await tx.update(stays).set({ ...stayData, cashAmountEur, updatedAt: new Date() }).where(and(eq(stays.id, stayId), eq(stays.organizationId, actor.organizationId))).returning()
+  const { existing, updated } = await db.transaction(async tx => {
+    await lockBookingApartment(tx, organizationId, target.apartmentId)
+    const existing = await tx.query.stays.findFirst({ where, with: { services: true } })
+    if (!existing || (existing.source === 'ical' && existing.state !== 'active')) throw createError({ statusCode: 404, statusMessage: 'Заезд не найден' })
+    const imported = existing.source === 'ical'
+    const data = (imported ? importedStayInputSchema : stayInputSchema).parse(input)
+    if (data.apartmentId !== existing.apartmentId) throw createError({ statusCode: 400, statusMessage: 'Апартамент существующего заезда изменить нельзя' })
+    if (!imported || data.checkInOn !== existing.checkInOn || data.checkOutOn !== existing.checkOutOn) {
+      await assertNoStayOverlap(tx, organizationId, existing.apartmentId, data.checkInOn, data.checkOutOn, stayId)
+    }
+
+    const requestedServiceIds = new Set(data.serviceIds)
+    const existingServiceIds = new Set(existing.services.map(service => service.specialServiceId))
+    const addedServices = await serviceSnapshots(data.serviceIds.filter(id => !existingServiceIds.has(id)), organizationId, tx)
+    const retainedServices = existing.services.filter(service => requestedServiceIds.has(service.specialServiceId))
+    const removedServices = existing.services.filter(service => !requestedServiceIds.has(service.specialServiceId))
+    const selectedServiceTotal = addedServices.reduce((sum, service) => sum.plus(service.priceEur), new Decimal(0))
+      .plus(retainedServices.reduce((sum, service) => sum.plus(service.priceEurSnapshot), new Decimal(0)))
+    const cashAmountEur = data.cashAmountEur ?? Number(selectedServiceTotal.toDecimalPlaces(2))
+    const { serviceIds: _serviceIds, ...stayData } = data
+    const manuallyChanged = addedServices.length > 0 || removedServices.length > 0
+      || (data.cashAmountEur !== undefined && data.cashAmountEur !== existing.cashAmountEur)
+      || Object.entries(stayData).some(([key, value]) => value !== undefined && value !== existing[key as keyof typeof stayData])
+    const [updatedStay] = await tx.update(stays).set({
+      ...stayData, cashAmountEur, updatedAt: new Date(),
+      ...(imported ? {
+        icalRemoteCheckInOn: existing.icalRemoteCheckInOn ?? existing.checkInOn,
+        icalRemoteCheckOutOn: existing.icalRemoteCheckOutOn ?? existing.checkOutOn,
+        icalLocallyEdited: existing.icalLocallyEdited || manuallyChanged,
+        icalDateConflict: existing.icalDateConflict && (data.checkInOn !== existing.icalRemoteCheckInOn || data.checkOutOn !== existing.icalRemoteCheckOutOn)
+      } : {})
+    }).where(where).returning()
 
     if (!updatedStay) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
 
     if (removedServices.length) {
       const removedIds = removedServices.map(service => service.id)
-      await tx.delete(financialEntries).where(and(eq(financialEntries.sourceType, 'stay_service'), inArray(financialEntries.sourceId, removedIds)))
+      await tx.delete(financialEntries).where(and(eq(financialEntries.organizationId, organizationId), eq(financialEntries.sourceType, 'stay_service'), inArray(financialEntries.sourceId, removedIds)))
       await tx.delete(stayServices).where(inArray(stayServices.id, removedIds))
     }
 
     if (retainedServices.length) {
       await tx.update(financialEntries)
         .set({ occurredOn: data.checkInOn })
-        .where(and(eq(financialEntries.sourceType, 'stay_service'), inArray(financialEntries.sourceId, retainedServices.map(service => service.id))))
+        .where(and(eq(financialEntries.organizationId, organizationId), eq(financialEntries.sourceType, 'stay_service'), inArray(financialEntries.sourceId, retainedServices.map(service => service.id))))
     }
 
     const addedSnapshots = addedServices.length
@@ -170,10 +190,10 @@ export async function updateStay(actor: Actor, stayId: string, input: unknown) {
     for (const service of addedSnapshots) {
       await createFinancialEntry({ organizationId: actor.organizationId, apartmentId: existing.apartmentId, type: 'guest_service_charge', visibility: 'administrator', amountEur: service.priceEurSnapshot, occurredOn: data.checkInOn, description: `Допуслуга: ${service.nameSnapshot}`, sourceType: 'stay_service', sourceId: service.id, createdById: actor.id }, tx)
     }
-    return updatedStay
+    return { existing, updated: updatedStay }
   })
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'stay.updated', entityType: 'stay', entityId: stayId })
-  await refreshAutomaticCleaningUrgency(actor.organizationId, existing.apartmentId, [existing.checkInOn, existing.checkOutOn, data.checkInOn, data.checkOutOn])
+  await refreshAutomaticCleaningUrgency(actor.organizationId, existing.apartmentId, [existing.checkInOn, existing.checkOutOn, updated.checkInOn, updated.checkOutOn])
   await reconcileCleaningGuestPreparation(actor, existing.apartmentId)
   await syncCashTasksForStay(actor, stayId)
   if (actor.roles.includes('manager')) await notifyUsers({ organizationId: actor.organizationId, userIds: await administratorsForOrganization(actor.organizationId), type: 'stay_changed', eventKey: 'booking_updated', title: 'Заезд изменен', body: {"ru": "Собственник изменил заезд", "en": "The owner changed a booking", "he": "בעל הנכס שינה הזמנה"}, href: '/calendar' })
@@ -182,33 +202,53 @@ export async function updateStay(actor: Actor, stayId: string, input: unknown) {
 
 export async function deleteStay(actor: Actor, stayId: string) {
   requireRole(actor, 'administrator', 'manager')
-  const stay = await db.query.stays.findFirst({ where: and(eq(stays.id, stayId), eq(stays.organizationId, actor.organizationId)), with: { services: true } })
-  if (!stay) throw createError({ statusCode: 404, statusMessage: 'Заезд не найден' })
-  if (!(await canManageApartment(actor, stay.apartmentId))) throw createError({ statusCode: 403, statusMessage: 'Нет доступа к заезду' })
-  if (!actor.roles.includes('administrator') && actor.roles.includes('manager')) {
-    const today = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Sofia' }).format(new Date())
-    if (stay.checkInOn <= today) throw createError({ statusCode: 403, statusMessage: 'Владелец может удалить только бронирование до даты заезда' })
-  }
-  await syncCashTasksForStay(actor, stayId)
-  await db.transaction(async tx => {
-    const cleaning = await tx.query.cleanings.findFirst({ where: eq(cleanings.stayId, stayId) })
-    if (cleaning) {
-      const usages = await tx.select().from(inventoryMovements).where(and(eq(inventoryMovements.sourceType, 'cleaning'), eq(inventoryMovements.sourceId, cleaning.id), eq(inventoryMovements.type, 'usage')))
-      for (const usage of usages) {
-        const unitCostEur = Number(new Decimal(usage.totalCostEur).dividedBy(usage.quantity).toDecimalPlaces(2, Decimal.ROUND_HALF_UP))
-        await tx.insert(inventoryLots).values({ apartmentId: usage.apartmentId, consumableId: usage.consumableId, remainingQuantity: usage.quantity, unitCostEur })
-      }
-      await tx.delete(financialEntries).where(and(eq(financialEntries.sourceType, 'cleaning'), eq(financialEntries.sourceId, cleaning.id)))
-      if (usages.length) await tx.delete(financialEntries).where(and(eq(financialEntries.sourceType, 'inventory_movement'), inArray(financialEntries.sourceId, usages.map(usage => usage.id))))
-      await tx.delete(inventoryMovements).where(and(eq(inventoryMovements.sourceType, 'cleaning'), eq(inventoryMovements.sourceId, cleaning.id)))
-      await tx.delete(cleaningAssignments).where(eq(cleaningAssignments.cleaningId, cleaning.id))
-      await tx.delete(cleanings).where(eq(cleanings.id, cleaning.id))
+  const { organizationId } = actor
+  const where = and(eq(stays.id, stayId), eq(stays.organizationId, organizationId))
+  const target = await db.query.stays.findFirst({ where, columns: { apartmentId: true } })
+  if (!target) throw createError({ statusCode: 404, statusMessage: 'Заезд не найден' })
+  if (!(await canManageApartment(actor, target.apartmentId))) throw createError({ statusCode: 403, statusMessage: 'Нет доступа к заезду' })
+
+  const { stay, storageKeys, cleaningEvent } = await db.transaction(async tx => {
+    await lockBookingApartment(tx, organizationId, target.apartmentId)
+    const stay = await tx.query.stays.findFirst({ where, with: { services: { columns: { id: true } } } })
+    if (!stay) throw createError({ statusCode: 404, statusMessage: 'Заезд не найден' })
+    if (!actor.roles.includes('administrator') && stay.checkInOn <= sofiaToday()) {
+      throw createError({ statusCode: 403, statusMessage: 'Владелец может удалить только бронирование до даты заезда' })
     }
-    if (stay.services.length) await tx.delete(financialEntries).where(and(eq(financialEntries.sourceType, 'stay_service'), inArray(financialEntries.sourceId, stay.services.map(service => service.id))))
-    await tx.delete(stays).where(eq(stays.id, stayId))
+
+    if (stay.source === 'ical' && stay.icalFeedId && stay.icalUid) {
+      await tx.insert(icalIgnoredEvents).values({ organizationId, feedId: stay.icalFeedId, uid: stay.icalUid }).onConflictDoNothing()
+    }
+    const cleaning = await tx.query.cleanings.findFirst({
+      where: and(eq(cleanings.organizationId, organizationId), eq(cleanings.stayId, stayId)),
+      with: { apartment: { columns: { name: true } }, assignments: { columns: { cleanerId: true } } }
+    })
+    const cleaningEvent = cleaning && {
+      id: cleaning.id, organizationId, apartmentId: cleaning.apartmentId, apartmentName: cleaning.apartment.name,
+      scheduledOn: cleaning.scheduledOn, cleanerIds: cleaning.assignments.map(assignment => assignment.cleanerId)
+    }
+    await tx.update(tasks).set({ status: 'canceled', updatedAt: new Date() }).where(and(
+      eq(tasks.organizationId, organizationId), inArray(tasks.status, ['open', 'in_progress']),
+      inArray(tasks.id, tx.select({ id: cashTaskDetails.taskId }).from(cashTaskDetails).where(and(
+        eq(cashTaskDetails.organizationId, organizationId), isNull(cashTaskDetails.collectedAt),
+        or(eq(cashTaskDetails.stayId, stayId), cleaning ? eq(cashTaskDetails.cleaningId, cleaning.id) : undefined)
+      )))
+    ))
+    const storageKeys = cleaning ? await deleteWorkRecordData(tx, organizationId, 'cleaning', cleaning.id) : []
+    if (stay.services.length) {
+      await tx.delete(financialEntries).where(and(
+        eq(financialEntries.organizationId, organizationId), eq(financialEntries.sourceType, 'stay_service'),
+        inArray(financialEntries.sourceId, stay.services.map(service => service.id))
+      ))
+    }
+    await tx.delete(stays).where(where)
+    return { stay, storageKeys, cleaningEvent }
   })
-  await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'stay.deleted', entityType: 'stay', entityId: stayId })
-  await refreshAutomaticCleaningUrgency(actor.organizationId, stay.apartmentId, [stay.checkInOn, stay.checkOutOn])
+
+  await removeWorkRecordFiles(storageKeys)
+  await writeAuditLog({ organizationId, actorId: actor.id, action: 'stay.deleted', entityType: 'stay', entityId: stayId })
+  await refreshAutomaticCleaningUrgency(organizationId, stay.apartmentId, [stay.checkInOn, stay.checkOutOn])
   await reconcileCleaningGuestPreparation(actor, stay.apartmentId)
+  if (cleaningEvent) await publishCleaningChange({ actor, before: cleaningEvent, reason: 'deleted' })
   return { ok: true }
 }
