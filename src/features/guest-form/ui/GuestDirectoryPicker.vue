@@ -2,7 +2,7 @@
 import { ResponsiveFormDialog } from '#fsd/shared/ui'
 import type { GuestSummary } from '@contracts/guests'
 
-const props = defineProps<{ pickerKey: string; saveGuest: (guest: GuestSummary) => Promise<GuestSummary>; currentGuestId?: string | null }>()
+const props = defineProps<{ pickerKey: string; saveGuest?: (guest: GuestSummary) => Promise<GuestSummary>; currentGuestId?: string | null }>()
 const emit = defineEmits<{ saved: [guest: GuestSummary] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
@@ -12,6 +12,8 @@ const page = ref(1)
 const pending = ref(false)
 const error = ref('')
 const selectedGuest = ref<string>()
+const title = computed(() => !props.saveGuest ? 'guests.chooseGuest' : props.currentGuestId ? 'guests.relinkGuest' : 'guests.linkGuest')
+const actionLabel = computed(() => !props.saveGuest ? 'guests.choose' : props.currentGuestId ? 'guests.relink' : 'guests.link')
 
 watch(search, (value, _, onCleanup) => {
   const timer = setTimeout(() => {
@@ -45,7 +47,7 @@ async function linkGuest() {
   try {
     const selected = data.value.items.find(guest => guest.id === selectedGuest.value)
     if (!selected || selected.id === props.currentGuestId) return
-    const guest = await props.saveGuest(selected)
+    const guest = props.saveGuest ? await props.saveGuest(selected) : selected
     open.value = false
     emit('saved', guest)
   } catch (cause: any) {
@@ -58,7 +60,7 @@ async function linkGuest() {
 </script>
 
 <template>
-  <ResponsiveFormDialog :modal="true" :overlay="true" v-model:open="open" :title="t(currentGuestId ? 'guests.relinkGuest' : 'guests.linkGuest')" :dismissible="!pending">
+  <ResponsiveFormDialog :modal="true" :overlay="true" v-model:open="open" :title="t(title)" :dismissible="!pending">
     <template #body>
       <div class="space-y-3">
         <slot />
@@ -67,7 +69,7 @@ async function linkGuest() {
         <p v-if="status === 'pending' || status === 'idle'" role="status">{{ t('guests.loading') }}</p>
         <UAlert v-else-if="status === 'error'" color="error" variant="soft" :description="t('common.error')" :actions="[{ label: t('guests.retry'), onClick: () => refresh() }]" />
         <fieldset v-else-if="data.items.length" class="divide-y divide-[var(--color-line)]">
-          <legend class="sr-only">{{ t('guests.linkGuest') }}</legend>
+          <legend class="sr-only">{{ t(title) }}</legend>
           <label v-for="guest in data.items" :key="guest.id" class="flex min-h-11 cursor-pointer items-center gap-3 px-2 py-1 hover:bg-[var(--color-surface-muted)] active:bg-[var(--color-primary-soft)]">
             <input v-model="selectedGuest" type="radio" name="conversation-guest" :value="guest.id" :disabled="pending || guest.id === currentGuestId" class="size-4 shrink-0 accent-[var(--color-primary)]">
             <span class="min-w-0">
@@ -87,7 +89,7 @@ async function linkGuest() {
     <template #footer>
       <div class="form-actions form-actions--footer">
         <UButton class="min-h-11" color="neutral" variant="ghost" :disabled="pending" @click="open = false">{{ t('common.cancel') }}</UButton>
-        <UButton class="min-h-11" :disabled="status !== 'success' || !data.items.some(guest => guest.id === selectedGuest)" :loading="pending" @click="linkGuest">{{ t(currentGuestId ? 'guests.relink' : 'guests.link') }}</UButton>
+        <UButton class="min-h-11" :disabled="status !== 'success' || !data.items.some(guest => guest.id === selectedGuest)" :loading="pending" @click="linkGuest">{{ t(actionLabel) }}</UButton>
       </div>
     </template>
   </ResponsiveFormDialog>

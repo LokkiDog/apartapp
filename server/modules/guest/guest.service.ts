@@ -16,13 +16,12 @@ const staySummary = {
   checkInOn: stays.checkInOn, checkOutOn: stays.checkOutOn, state: stays.state,
 }
 const pageSize = 30
-async function assertGuestsAccess(actor: Actor) {
+async function assertGuestsAccess(actor: Actor, tx?: Transaction) {
   requireRole(actor, 'administrator')
-  const organization = await db.query.organizations.findFirst({
-    where: and(eq(organizations.id, actor.organizationId), eq(organizations.status, 'active'), eq(organizations.guestsEnabled, true)),
-    columns: { id: true },
-  })
-  if (!organization) throw createError({ statusCode: 403, statusMessage: 'Guest directory is unavailable' })
+  const query = (tx ?? db).select({ id: organizations.id }).from(organizations)
+    .where(and(eq(organizations.id, actor.organizationId), eq(organizations.status, 'active'), eq(organizations.guestsEnabled, true)))
+  const [organization] = await (tx ? query.for('share') : query)
+  if (!organization) throw createError({ statusCode: 403, statusMessage: 'Guest directory is unavailable', data: { code: 'GUEST_DIRECTORY_UNAVAILABLE' } })
 }
 
 const guestScope = (actor: Actor, id: string) => and(eq(guests.organizationId, actor.organizationId), eq(guests.id, id))
@@ -30,6 +29,14 @@ const notFound = () => createError({ statusCode: 404, statusMessage: 'Guest not 
 const contactConflict = () => createError({
   statusCode: 409, statusMessage: 'Guest contact conflict', data: { code: 'GUEST_CONTACT_CONFLICT' },
 })
+
+export async function getSelectedStayGuest(tx: Transaction, actor: Actor, id: string) {
+  await assertGuestsAccess(actor, tx)
+  const [guest] = await tx.select({ id: guests.id, name: guests.name, phone: guests.phone, email: guests.email })
+    .from(guests).where(guestScope(actor, id)).for('share')
+  if (!guest) throw createError({ statusCode: 404, statusMessage: 'Guest not found', data: { code: 'STAY_GUEST_NOT_FOUND' } })
+  return guest
+}
 
 function contactKeys(phone: string, email: string) {
   return { phoneKey: normalizeGuestPhone(phone), emailKey: email.trim().toLowerCase() || null }

@@ -2,8 +2,8 @@
 import { ResponsiveFormDialog } from '#fsd/shared/ui'
 import { guestInputSchema, type GuestInput, type GuestSummary } from '@contracts/guests'
 
-const props = defineProps<{ guest?: GuestInput & { id: string }; initialName?: string; conversationId?: string }>()
-const emit = defineEmits<{ saved: [guest: GuestSummary] }>()
+const props = defineProps<{ guest?: GuestInput & { id: string }; initialName?: string; conversationId?: string; selectAfterSave?: boolean }>()
+const emit = defineEmits<{ saved: [guest: GuestSummary]; chooseExisting: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 type ExtraContacts = Required<Pick<GuestInput, 'additionalPhones' | 'additionalEmails' | 'additionalWhatsapps'>>
@@ -18,6 +18,7 @@ const contactFields = [
 ] as const
 const pending = ref(false)
 const error = ref('')
+const contactConflict = ref(false)
 watch(open, value => {
   if (!value) return
   const { name = props.initialName ?? '', phone = '', email = '', whatsapp = '', notes = '' } = props.guest ?? {}
@@ -28,12 +29,14 @@ watch(open, value => {
     additionalWhatsapps: [...(props.guest?.additionalWhatsapps ?? [])],
   })
   error.value = ''
+  contactConflict.value = false
 })
 
 async function save() {
   if (pending.value) return
   pending.value = true
   error.value = ''
+  contactConflict.value = false
   try {
     const guest = props.guest
       ? await $fetch<GuestSummary>(`/api/guests/${props.guest.id}`, { method: 'PATCH', body: form })
@@ -43,13 +46,19 @@ async function save() {
     open.value = false
     emit('saved', guest)
   } catch (cause: any) {
-    error.value = cause?.data?.data?.code === 'GUEST_CONTACT_CONFLICT'
+    contactConflict.value = cause?.data?.data?.code === 'GUEST_CONTACT_CONFLICT'
+    error.value = contactConflict.value
       ? t('guests.contactConflict')
       : cause?.data?.data?.code === 'GUEST_MESSAGING_CONFLICT'
         ? t('guests.messagingConflict') : t('common.error')
   } finally {
     pending.value = false
   }
+}
+
+function chooseExisting() {
+  open.value = false
+  emit('chooseExisting')
 }
 </script>
 
@@ -73,12 +82,15 @@ async function save() {
         <slot />
         <UFormField name="notes" :label="t('guests.notes')"><UTextarea v-model="form.notes" class="w-full" :ui="{ base: 'min-h-11' }" /></UFormField>
         <UAlert v-if="error" color="error" variant="soft" :description="error" />
+        <UButton v-if="selectAfterSave && contactConflict" type="button" color="neutral" variant="outline" class="min-h-11" @click="chooseExisting">
+          {{ t('guests.chooseFromDirectory') }}
+        </UButton>
       </UForm>
     </template>
     <template #footer>
       <div class="form-actions form-actions--footer">
         <UButton class="min-h-11" color="neutral" variant="ghost" :disabled="pending" @click="open = false">{{ t('calendar.cancel') }}</UButton>
-        <UButton class="min-h-11" type="submit" form="guest-form" :loading="pending">{{ t('calendar.saveChanges') }}</UButton>
+        <UButton class="min-h-11" type="submit" form="guest-form" :loading="pending">{{ t(selectAfterSave ? 'guests.saveAndChoose' : 'calendar.saveChanges') }}</UButton>
       </div>
     </template>
   </ResponsiveFormDialog>

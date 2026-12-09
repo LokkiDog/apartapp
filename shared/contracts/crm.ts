@@ -110,7 +110,7 @@ export const specialServiceInputSchema = z.object({
   iconName: z.enum(specialServiceIconNames).optional()
 })
 
-export const stayInputSchema = z.object({
+const stayFieldsSchema = z.object({
   apartmentId: z.uuid(),
   checkInOn: z.iso.date(),
   checkOutOn: z.iso.date(),
@@ -123,11 +123,16 @@ export const stayInputSchema = z.object({
   guestComment: z.string().max(2000).optional().default(''),
   serviceIds: z.array(z.uuid()).default([]),
   cashAmountEur: moneyEurSchema.nullable().optional()
-}).superRefine((value, context) => {
+})
+
+function validateStayDates(value: { checkInOn: string; checkOutOn: string }, context: z.RefinementCtx) {
   if (value.checkOutOn <= value.checkInOn) {
     context.addIssue({ code: 'custom', path: ['checkOutOn'], message: 'Выезд должен быть позже заезда' })
   }
-})
+}
+
+export const stayInputSchema = stayFieldsSchema.superRefine(validateStayDates)
+export const stayCreateInputSchema = stayFieldsSchema.extend({ guestId: z.uuid().optional() }).superRefine(validateStayDates)
 
 const optionalApartmentIdsSchema = z.preprocess(value => {
   if (value === undefined || value === null || value === '') return undefined

@@ -843,6 +843,38 @@ describe.skipIf(!url)('guest messaging PostgreSQL boundaries', () => {
     await expect(directory.linkGuestStay(actor, first.guestId!, foreignStay.id, true)).rejects.toMatchObject({ statusCode: 404 })
   })
 
+  it('attaches the explicitly selected guest to a new stay with their current directory details', async () => {
+    const directory = await import('../server/modules/guest/guest.service')
+    const booking = await import('../server/modules/stay/stay.service')
+    const apartment = await makeApartment(actor)
+    const fields = { name: 'Maria', phone: '+359888123456', email: 'maria@example.test', whatsapp: '', notes: 'Directory note' }
+    const guest = await directory.saveGuest(actor, fields)
+    const foreignGuest = await directory.saveGuest(other, { ...fields, name: 'Foreign guest' })
+    const unlinked = await directory.saveGuest(actor, { ...fields, name: 'Guest from canceled draft', phone: '', email: '' })
+    const otherLocalGuest = await directory.saveGuest(actor, { ...fields, name: 'Maria', phone: '+359888654321', email: 'another@example.test' })
+    const base = { apartmentId: apartment.id, checkInOn: '2030-02-01', checkOutOn: '2030-02-03', adultCount: 2, childCount: 0 }
+
+    await expect(booking.createStay(actor, { ...base, guestId: foreignGuest.id }))
+      .rejects.toMatchObject({ statusCode: 404, data: { code: 'STAY_GUEST_NOT_FOUND' } })
+    await expect(booking.createStay({ ...actor, roles: ['manager'] }, { ...base, guestId: guest.id }))
+      .rejects.toMatchObject({ statusCode: 403 })
+    await platform.updateClient({ ...actor, isSuperuser: true }, actor.organizationId, { guestsEnabled: false })
+    await expect(booking.createStay(actor, { ...base, guestId: guest.id }))
+      .rejects.toMatchObject({ statusCode: 403, data: { code: 'GUEST_DIRECTORY_UNAVAILABLE' } })
+    await platform.updateClient({ ...actor, isSuperuser: true }, actor.organizationId, { guestsEnabled: true })
+
+    const stay = await booking.createStay(actor, {
+      ...base, guestId: guest.id, guestName: 'Old name', guestPhone: otherLocalGuest.phone, guestEmail: otherLocalGuest.email, guestComment: 'Booking note',
+    })
+    expect(await booking.getStayDetails(actor, stay.id)).toMatchObject({
+      guestId: guest.id, guestName: fields.name, guestPhone: fields.phone, guestEmail: fields.email, guestComment: 'Booking note',
+    })
+    expect((await directory.getGuest(actor, guest.id)).stays.map(row => row.id)).toEqual([stay.id])
+    expect(await directory.getGuest(actor, unlinked.id)).toMatchObject({ name: 'Guest from canceled draft', stays: [] })
+    expect(await directory.getGuest(actor, otherLocalGuest.id)).toMatchObject({ stays: [] })
+    expect(await booking.listStays(actor)).toHaveLength(1)
+  })
+
   it('searches and pages manually managed guests without crossing company boundaries', async () => {
     const directory = await import('../server/modules/guest/guest.service')
     const fields = { name: 'Test Guest', phone: '', email: '', whatsapp: '', notes: '' }

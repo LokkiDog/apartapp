@@ -1,6 +1,6 @@
 import { and, eq, exists, gt, inArray, lt, ne, not, or } from 'drizzle-orm'
 import Decimal from 'decimal.js'
-import { stayInputSchema, type StayListQuery } from '@contracts/crm'
+import { stayCreateInputSchema, stayInputSchema, type StayListQuery } from '@contracts/crm'
 import { canManageApartment, isAssignedToApartment, managedApartmentIds, requireRole, type Actor } from '../../infrastructure/auth/actor'
 import { writeAuditLog } from '../../infrastructure/audit/log'
 import { db } from '../../infrastructure/database/client'
@@ -12,7 +12,7 @@ import { buildStayServiceSnapshot } from './stay-service-snapshot'
 import { refreshAutomaticCleaningUrgency } from '../cleaning/cleaning-urgency'
 import { reconcileCleaningGuestPreparation } from '../cleaning/guest-preparation'
 import { syncCashTasksForStay } from '../task/cash-task.service'
-import { resolveStayGuest } from '../guest/guest.service'
+import { getSelectedStayGuest, resolveStayGuest } from '../guest/guest.service'
 
 function visibleStay<T extends { guestId: string | null }>(actor: Actor, stay: T) {
   if (actor.guestsEnabled && actor.roles.includes('administrator')) return stay
@@ -103,15 +103,17 @@ export async function getStayDetails(actor: Actor, id: string) {
 
 export async function createStay(actor: Actor, input: unknown) {
   requireRole(actor, 'administrator', 'manager')
-  const data = stayInputSchema.parse(input)
+  const data = stayCreateInputSchema.parse(input)
   if (!(await isAssignedToApartment(actor, data.apartmentId))) throw createError({ statusCode: 403, statusMessage: 'Бронирование можно создать только для своего апартамента' })
   await assertNoOverlap(actor.organizationId, data.apartmentId, data.checkInOn, data.checkOutOn)
   const services = await serviceSnapshots(data.serviceIds, actor.organizationId)
   const cashAmountEur = data.cashAmountEur ?? Number(services.reduce((sum, service) => sum.plus(service.priceEur), new Decimal(0)).toDecimalPlaces(2))
-  const { serviceIds: _serviceIds, ...stayData } = data
+  const { serviceIds: _serviceIds, guestId: selectedGuestId, ...stayData } = data
   const stay = await db.transaction(async tx => {
-    const guestId = await resolveStayGuest(tx, actor.organizationId, data.guestName, data.guestPhone, data.guestEmail ?? '')
-    const [created] = await tx.insert(stays).values({ ...stayData, guestId, organizationId: actor.organizationId, cashAmountEur, createdById: actor.id }).returning()
+    const guest = selectedGuestId ? await getSelectedStayGuest(tx, actor, selectedGuestId) : null
+    const guestId = guest?.id ?? await resolveStayGuest(tx, actor.organizationId, data.guestName, data.guestPhone, data.guestEmail ?? '')
+    const guestDetails = guest ? { guestName: guest.name, guestPhone: guest.phone, guestEmail: guest.email } : {}
+    const [created] = await tx.insert(stays).values({ ...stayData, ...guestDetails, guestId, organizationId: actor.organizationId, cashAmountEur, createdById: actor.id }).returning()
     if (!created) throw createError({ statusCode: 500, statusMessage: 'Не удалось создать заезд' })
     const snapshots = services.length
       ? await tx.insert(stayServices).values(services.map(service => buildStayServiceSnapshot(created.id, service))).returning()

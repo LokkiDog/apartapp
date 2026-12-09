@@ -8,7 +8,7 @@ import type { Hotel } from '#fsd/entities/hotel'
 import type { DateValue } from '@internationalized/date'
 import { filterApartmentsByScope, isPropertyScopeReady, propertyScopeQuery, PropertyScopeFilter, type PropertyScopeValue } from '#fsd/features/select-property-scope'
 import { apartmentCalendarColor, createFormValidator, formatDate, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
-import { useCurrentUser } from '#fsd/shared/auth'
+import { useCurrentUser, useCurrentUserScope } from '#fsd/shared/auth'
 import { useNotificationState } from '#fsd/features/manage-notifications'
 import { DateRangeInput, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, ResponsiveFormDialog } from '#fsd/shared/ui'
 import StayCalendarPopover from './StayCalendarPopover.vue'
@@ -17,12 +17,14 @@ import StayBookingRow from './StayBookingRow.vue'
 import ApartmentBookingsView from './ApartmentBookingsView.vue'
 import StayBookingsPanel from './StayBookingsPanel.vue'
 import IcalConflictPanel from './IcalConflictPanel.vue'
+import StayGuestSelection from './StayGuestSelection.vue'
 import { useI18n } from 'vue-i18n'
 import { assignMonthWeekLanes, type CalendarStaySegment } from './model/calendar-timeline'
 import { createCalendarEventMarkers } from './model/calendar-event-markers'
 import { bookingsForApartment, bookingCalendarRange, restoreBookingPreferences, shiftCalendarCursor, type BookingPreferences, type BookingView, type CalendarPeriod } from './model/calendar-view'
 import { createStayAgenda, filterStayAgenda, isPastStay, stayAgendaQueryFrom, stayHistoryQueryFrom, type StayAgendaStatus } from './model/stay-agenda'
 import { stayInputSchema } from '@contracts/crm'
+import type { GuestSummary } from '@contracts/guests'
 
 const LazyStayDetailsSlideover = defineAsyncComponent(() => import('./StayDetailsSlideover.vue'))
 
@@ -48,6 +50,7 @@ function emptyStayForm(): StayForm {
 }
 
 const user = useCurrentUser()
+const userScope = useCurrentUserScope()
 const route = useRoute()
 const notificationState = useNotificationState()
 const { locale } = useI18n()
@@ -87,6 +90,9 @@ const open = ref(false)
 const detailsOpen = ref(false)
 const selectedStay = ref<Stay | null>(null)
 const editingStay = ref<Stay | null>(null)
+const draftGuest = ref<GuestSummary | null>(null)
+const guestDialog = ref<'create' | 'choose' | null>(null)
+const showManualGuestFields = ref(false)
 const deleteOpen = ref(false)
 const stayToDelete = ref<Stay | null>(null)
 const error = ref('')
@@ -106,6 +112,22 @@ const canEditStays = computed(() => Boolean(user.value?.roles.some(role => ['adm
 const canDeleteStays = computed(() => Boolean(user.value?.roles.some(role => ['administrator', 'manager'].includes(role))))
 
 const isAdministrator = computed(() => Boolean(user.value?.roles.includes('administrator')))
+const canUseGuestDirectory = computed(() => isAdministrator.value && user.value?.guestsEnabled === true && !user.value.inSystem)
+watch([open, userScope], ([isOpen, scope], [, previousScope]) => {
+  if (scope !== previousScope) open.value = false
+  if (!isOpen || scope !== previousScope) {
+    draftGuest.value = null
+    guestDialog.value = null
+    showManualGuestFields.value = false
+  }
+})
+watch(canUseGuestDirectory, allowed => {
+  if (!allowed) {
+    if (draftGuest.value) error.value = t('guests.stayDirectoryUnavailable')
+    draftGuest.value = null
+    guestDialog.value = null
+  }
+})
 const [
   { data: hotels },
   { data: apartments, error: apartmentsError },
@@ -411,16 +433,21 @@ function stayMenuItems(stay: Stay): DropdownMenuItem[][] {
 }
 async function removeStay() { if (!stayToDelete.value) return; pending.value = true; error.value = ''; try { await $fetch(`/api/stays/${stayToDelete.value.id}`, { method: 'DELETE' }); deleteOpen.value = false; stayToDelete.value = null; await refresh() } catch (cause: any) { error.value = cause?.data?.statusMessage ?? t('common.error') } finally { pending.value = false } }
 async function saveStay() {
+  if (pending.value || guestDialog.value) return
   pending.value = true
   error.value = ''
   try {
     if (editingStay.value) await $fetch(`/api/stays/${editingStay.value.id}`, { method: 'PATCH', body: form })
-    else await $fetch('/api/stays', { method: 'POST', body: form })
+    else await $fetch('/api/stays', { method: 'POST', body: { ...form, guestId: draftGuest.value?.id } })
     open.value = false
     editingStay.value = null
     await refresh()
   } catch (cause: any) {
-    error.value = cause?.data?.data?.code === 'GUEST_CONTACT_CONFLICT' ? t('guests.contactConflict') : cause?.data?.statusMessage ?? t('common.error')
+    const code = cause?.data?.data?.code
+    if (code === 'GUEST_CONTACT_CONFLICT') error.value = t('guests.contactConflict')
+    else if (code === 'STAY_GUEST_NOT_FOUND') error.value = t('guests.stayGuestUnavailable')
+    else if (code === 'GUEST_DIRECTORY_UNAVAILABLE') error.value = t('guests.stayDirectoryUnavailable')
+    else error.value = cause?.data?.statusMessage ?? t('common.error')
   } finally {
     pending.value = false
   }
@@ -699,7 +726,7 @@ async function saveStay() {
 
     <LazyStayDetailsSlideover v-if="detailsOpen" v-model:open="detailsOpen" :stay="selectedStay" :can-edit="canEditStays" :can-manage-cleaning="Boolean(user?.roles.includes('administrator'))" :show-service-prices="showFinancialDetails" @update:open="closeStayLink" @edit="openEdit" @saved="refreshStayDetails" />
 
-    <ResponsiveFormDialog v-model:open="open" :title="editingStay ? t('calendar.editBooking') : t('calendar.newStay')" :modal="true" :overlay="true">
+    <ResponsiveFormDialog v-model:open="open" :title="editingStay ? t('calendar.editBooking') : t('calendar.newStay')" :modal="true" :overlay="true" :dismissible="!pending && !guestDialog">
       <template #body>
         <UForm :key="validation.formKey.value" id="stay-form" :state="form" :validate="validate" :validate-on="validation.validateOn.value" novalidate class="form-grid stay-form-grid" @error="validation.onError" @submit="saveStay">
           <UFormField name="apartmentId" :label="t('calendar.apartment')">
@@ -716,12 +743,14 @@ async function saveStay() {
             <UFormField name="childCount" :label="t('calendar.children')"><UInput v-model.number="form.childCount" type="number" min="0" /></UFormField>
           </div>
           <USeparator />
-          <div class="grid gap-3 sm:grid-cols-2">
+          <StayGuestSelection v-if="open && !editingStay && canUseGuestDirectory" :key="userScope ?? ''" v-model="draftGuest" v-model:dialog="guestDialog" :scope="userScope" :disabled="pending" />
+          <div v-else-if="editingStay || showManualGuestFields" class="grid gap-3 sm:grid-cols-2">
             <UFormField name="guestName" :label="t('guests.name')"><UInput v-model="form.guestName" autocomplete="name" class="w-full" :ui="{ base: 'min-h-11' }" /></UFormField>
             <UFormField name="guestPhone" :label="t('common.phone')"><UInput v-model="form.guestPhone" type="tel" autocomplete="tel" class="w-full" :ui="{ base: 'min-h-11' }" /></UFormField>
             <UFormField name="guestEmail" label="Email"><UInput v-model="form.guestEmail" type="email" autocomplete="email" class="w-full" :ui="{ base: 'min-h-11' }" /></UFormField>
           </div>
-          <UFormField name="guestComment" :label="t('calendar.guestComment')"><UTextarea v-model="form.guestComment" class="w-full" /></UFormField>
+          <UButton v-else type="button" color="neutral" variant="outline" icon="i-lucide-user-plus" class="min-h-11 justify-self-start" :disabled="pending" @click="showManualGuestFields = true">{{ t('guests.enterStayGuest') }}</UButton>
+          <UFormField name="guestComment" :label="t(editingStay ? 'calendar.guestComment' : 'calendar.bookingComment')"><UTextarea v-model="form.guestComment" class="w-full" /></UFormField>
           <div v-if="formServices.length" class="rounded-xl bg-[#f4f8f6] px-0 py-1">
             <p class="font-semibold">{{ t('calendar.extraServices') }}</p>
             <label v-for="service in formServices" :key="service.id" class="mt-1 flex min-h-11 items-center justify-between gap-3 text-sm">
@@ -738,8 +767,8 @@ async function saveStay() {
       </template>
       <template #footer>
         <div class="form-actions form-actions--footer">
-          <UButton type="button" color="neutral" variant="ghost" @click="open = false">{{ t('calendar.cancel') }}</UButton>
-          <UButton type="submit" form="stay-form" :loading="pending">{{ editingStay ? t('calendar.saveChanges') : t('calendar.create') }}</UButton>
+          <UButton type="button" color="neutral" variant="ghost" :disabled="pending || Boolean(guestDialog)" @click="open = false">{{ t('calendar.cancel') }}</UButton>
+          <UButton type="submit" form="stay-form" :loading="pending" :disabled="Boolean(guestDialog)">{{ editingStay ? t('calendar.saveChanges') : t('calendar.create') }}</UButton>
         </div>
       </template>
     </ResponsiveFormDialog>
