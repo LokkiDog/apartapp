@@ -3,9 +3,8 @@ import { clientResourceUrl } from "#fsd/shared/auth"
 import type { FormErrorEvent } from '@nuxt/ui'
 import { createFormValidator, formatDateTime, useSubmitFormValidation } from '#fsd/shared/lib'
 import { MoneyInput, PhotoFileInput, PhotoViewer } from '#fsd/shared/ui'
-import { taskWorkProgressInputSchema } from '@contracts/crm'
+import { taskWorkProgressInputSchema, type ChecklistItem } from '@contracts/crm'
 
-type ChecklistItem = { label: string; checked: boolean }
 type WorkAttachment = { id: string; fileName: string }
 type CleaningProblemSource = { id: string; description: string; details: string; attachments: WorkAttachment[] }
 type CleaningProblemDraft = CleaningProblemSource & { photos: File[]; previews: Array<{ file: File; url: string }> }
@@ -165,7 +164,16 @@ onBeforeUnmount(() => { clearPhotoPreviews(); clearProblemPhotoPreviews() })
     <section v-if="showChecklist" class="progress-section" :class="{ 'progress-section--attention': finishHint }">
       <div class="progress-section__heading"><div><h2>{{ t('progress.checklist') }}</h2><p>{{ unfinished ? t('progress.remainingItems', { count: unfinished }) : t('progress.allDone') }}</p></div><UIcon :name="unfinished ? 'i-lucide-list-checks' : 'i-lucide-circle-check'" class="size-5" :class="unfinished ? 'text-[var(--color-muted)]' : 'text-[var(--color-success)]'" /></div>
       <p v-if="finishHint" class="mb-3 text-sm font-medium text-amber-800">{{ finishHint }}</p>
-      <div v-if="checklist.length" class="space-y-1"><UFormField v-for="(item, index) in checklist" :key="item.label" :name="`checklist.${index}.checked`" :error="false"><UCheckbox v-model="item.checked" :label="item.label" :disabled="!editable" class="min-h-11 items-center" /></UFormField></div>
+      <div v-if="checklist.length" class="space-y-1">
+        <template v-for="(item, index) in checklist" :key="index">
+          <h3 v-if="kind === 'cleaning' && item.group && item.group !== checklist[index - 1]?.group" class="mt-2 border-t border-[var(--color-line)] pt-2 text-sm font-semibold">
+            {{ item.group }}
+          </h3>
+          <UFormField :name="`checklist.${index}.checked`" :error="false">
+            <UCheckbox v-model="item.checked" :label="item.label" :disabled="!editable" class="min-h-11 items-center" />
+          </UFormField>
+        </template>
+      </div>
       <p v-else class="text-sm text-[var(--color-muted)]">{{ t('progress.notConfiguredChecklist') }}</p>
     </section>
 

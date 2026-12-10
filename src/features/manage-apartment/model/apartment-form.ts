@@ -1,4 +1,4 @@
-import type { ApartmentInput } from '@contracts/crm'
+import type { ApartmentInput, ChecklistTemplateEntry } from '@contracts/crm'
 
 export type ApartmentFormMode = 'create' | 'edit'
 
@@ -20,7 +20,7 @@ export type ApartmentFormManager = {
 export type ApartmentFormType = {
   id: string
   name: string
-  defaultChecklist: string[]
+  defaultChecklist: ChecklistTemplateEntry[]
 }
 
 export function createApartmentFormState(initial: Partial<ApartmentFormState> = {}): ApartmentFormState {

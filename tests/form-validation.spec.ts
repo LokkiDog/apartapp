@@ -128,7 +128,7 @@ describe('CRUD form registry', () => {
     ['src/pages/work/WorkPage.vue', ['id="task-form"', 'name="title"']],
     ['src/pages/expenses/ExpensesPage.vue', ['id="expense-form"', 'name="amountEur"']],
     ['src/pages/settings/ServicesSettingsPage.vue', ['id="service-form"', 'name="priceEur"']],
-    ['src/pages/settings/ApartmentTypesSettingsPage.vue', ['id="apartment-type-form"', 'defaultChecklist.${index}']],
+    ['src/pages/settings/ApartmentTypesSettingsPage.vue', ['id="apartment-type-form"', 'v-model="form.defaultChecklist"']],
     ['src/pages/inventory/InventoryPage.vue', ['id="consumable-form"', 'name="category"']]
   ] as const
 

@@ -12,7 +12,7 @@ import { deleteWorkRecord } from '../work/work-record.service'
 import { canBeCleaningAssignee, cleaningTariffHasChanged } from '../work/work-policy'
 import { applyCleaningInventoryReports, saveCleaningInventoryDrafts } from '../inventory/inventory.service'
 import { calculateCleaningUrgency } from './cleaning-urgency'
-import { buildCleaningChecklist, sofiaToday } from './checklist-template'
+import { buildCleaningChecklist, checklistMatchesTemplate, groupedChecklistChanged, sofiaToday } from './checklist-template'
 import { requireAcceptedCleaningAssignment } from './cleaning-acceptance'
 import { cleaningProblemSummary, resolveCleaningProblems, syncCleaningProblems } from './cleaning-problem'
 import { cleaningEventSnapshot, publishCleaningChange, publishCleaningChangeForId } from './cleaning-events'
@@ -250,7 +250,7 @@ export async function completeCleaning(actor: Actor, cleaningId: string, input: 
   const beforeEvent = await cleaningEventSnapshot(cleaningId)
   if (cleaning.status !== 'in_progress') throw createError({ statusCode: 409, statusMessage: 'Сначала начните уборку' })
   const completeChecklist = cleaning.checklist.every(required => data.checklist.some(item => item.label === required.label && item.checked))
-  if (!completeChecklist || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
+  if (!completeChecklist || groupedChecklistChanged(data.checklist, cleaning.checklist) || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
   await requireAcceptedCleaningAssignment(actor, cleaningId)
   let removedStorageKeys: string[] = []
   const problems = resolveCleaningProblems(input, data, cleaning.problems)
@@ -282,6 +282,9 @@ export async function saveCleaningProgress(actor: Actor, cleaningId: string, inp
   if (!cleaning) throw createError({ statusCode: 404, statusMessage: 'Уборка не найдена' })
   if (cleaning.status !== 'in_progress') throw createError({ statusCode: 409, statusMessage: 'Сначала начните уборку' })
   await requireAcceptedCleaningAssignment(actor, cleaningId)
+  if (groupedChecklistChanged(data.checklist, cleaning.checklist)) {
+    throw createError({ statusCode: 409, statusMessage: 'Чек-лист начатой уборки нельзя изменить' })
+  }
   let removedStorageKeys: string[] = []
   const problems = resolveCleaningProblems(input, data, cleaning.problems)
   const problemDescription = cleaningProblemSummary(problems)
@@ -389,7 +392,7 @@ export async function updateCleaning(actor: Actor, cleaningId: string, input: un
   const nextStayId = stayId === undefined ? cleaning.stayId : stayId
   const contextChanged = nextApartmentId !== cleaning.apartmentId || nextStayId !== cleaning.stayId
   if (cleaning.status === 'in_progress' && contextChanged) throw createError({ statusCode: 409, statusMessage: 'Начатую уборку нельзя перепривязать' })
-  if (checklist && cleaning.status === 'in_progress' && JSON.stringify(checklist) !== JSON.stringify(cleaning.checklist)) throw createError({ statusCode: 409, statusMessage: 'Чек-лист начатой уборки нельзя изменить' })
+  if (checklist && cleaning.status === 'in_progress' && !checklistMatchesTemplate(checklist, cleaning.checklist)) throw createError({ statusCode: 409, statusMessage: 'Чек-лист начатой уборки нельзя изменить' })
   const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, nextApartmentId), eq(apartments.organizationId, actor.organizationId), eq(apartments.status, 'active')) })
   if (!apartment) throw createError({ statusCode: 400, statusMessage: 'Апартамент не найден или неактивен' })
   if (nextStayId) {

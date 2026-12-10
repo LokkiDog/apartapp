@@ -1,10 +1,15 @@
-import { buildCleaningChecklist, type ChecklistItem } from '@contracts/crm'
+import { buildCleaningChecklist, checklistHasSameItems, type ChecklistItem } from '@contracts/crm'
 
 export { buildCleaningChecklist }
 
 export function checklistMatchesTemplate(checklist: readonly ChecklistItem[], template: readonly ChecklistItem[]) {
-  return checklist.length === template.length
-    && checklist.every((item, index) => item.label === template[index]?.label && item.checked === template[index]?.checked)
+  return checklistHasSameItems(checklist, template)
+    && checklist.every((item, index) => item.checked === template[index]?.checked)
+}
+
+export function groupedChecklistChanged(checklist: readonly ChecklistItem[], saved: readonly ChecklistItem[]) {
+  return (checklist.some(item => item.group) || saved.some(item => item.group))
+    && !checklistHasSameItems(checklist, saved)
 }
 
 export function isUntouchedChecklistTemplate(checklist: readonly ChecklistItem[], template: readonly ChecklistItem[]) {

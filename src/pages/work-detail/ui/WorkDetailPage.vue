@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Cleaning } from '#fsd/entities/cleaning'
+import type { ChecklistItem } from '@contracts/crm'
 import { HotelLocationMap } from '#fsd/entities/hotel'
 import type { Task } from '#fsd/entities/task'
 import { useCurrentUser } from '#fsd/shared/auth'
@@ -12,7 +13,7 @@ import { useCleaningRealtimeState, useTaskRealtimeState } from '#fsd/shared/real
 type WorkKind = 'cleaning' | 'task'
 type InventoryReportSource = { id: string; reportedBy: { id: string; name: string }; reportedAt: string; appliedAt: string | null; approvedAt: string | null; approvedBy: { id: string; name: string } | null; usedQuantity: number; remainingQuantity: number; discrepancyQuantity: number; startingQuantity: number; expectedRemainingQuantity: number }
 type InventoryItem = { consumable: { id: string; name: string; unit: string }; autoWriteOffQuantity: number | null; quantity: number; usedQuantity: number; remainingQuantity: number; discrepancyQuantity: number; startingQuantity: number; expectedRemainingQuantity: number; report: InventoryReportSource | null }
-type ProgressPayload = { checklist: Array<{ label: string; checked: boolean }>; comment: string; hasProblem: boolean; problemDescription: string; problemDetails?: string; ownerCostEur?: number; problems: Array<{ id: string; description: string; details?: string; photos: File[] }>; inventoryReports?: Array<{ consumableId: string; usedQuantity: number; remainingQuantity: number }>; photos: File[] }
+type ProgressPayload = { checklist: ChecklistItem[]; comment: string; hasProblem: boolean; problemDescription: string; problemDetails?: string; ownerCostEur?: number; problems: Array<{ id: string; description: string; details?: string; photos: File[] }>; inventoryReports?: Array<{ consumableId: string; usedQuantity: number; remainingQuantity: number }>; photos: File[] }
 type WorkAttachment = { id: string; fileName: string; mimeType: string }
 
 const props = defineProps<{ kind: WorkKind }>()

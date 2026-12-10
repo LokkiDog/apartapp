@@ -10,9 +10,8 @@ import {
 } from "#fsd/shared/lib";
 import { DateInput, GroupedUserMultiSelect, MoneyInput, ResponsiveFormDialog } from "#fsd/shared/ui";
 import { useI18n } from "vue-i18n";
-import { buildCleaningChecklist, cleaningInputSchema } from "@contracts/crm";
+import { buildCleaningChecklist, checklistHasSameItems, cleaningInputSchema, type ChecklistItem } from "@contracts/crm";
 
-type ChecklistItem = { label: string; checked: boolean };
 export type CleaningDraft = {
   apartmentId: string;
   stayId: string | null;
@@ -141,12 +140,8 @@ const checklistChanged = computed(() => {
   if (!form.apartmentId) return false;
   const template = checklistFromApartment(form.apartmentId);
   return (
-    form.checklist.length !== template.length ||
-    form.checklist.some(
-      (item, index) =>
-        item.label !== template[index]?.label ||
-        item.checked !== template[index]?.checked,
-    )
+    !checklistHasSameItems(form.checklist, template) ||
+    form.checklist.some((item, index) => item.checked !== template[index]?.checked)
   );
 });
 
@@ -468,28 +463,30 @@ function submit() {
             </div>
           </div>
           <div class="space-y-2">
-            <div
-              v-for="(item, index) in form.checklist"
-              :key="index"
-              class="flex items-center gap-2"
-            >
-              <UFormField :name="`checklist.${index}.label`" class="min-w-0 flex-1">
-                <UInput
-                  v-model="item.label"
-                  class="w-full"
+            <template v-for="(item, index) in form.checklist" :key="index">
+              <h3 v-if="item.group && item.group !== form.checklist[index - 1]?.group" class="border-t border-[var(--color-line)] pt-2 text-sm font-semibold">
+                {{ item.group }}
+              </h3>
+              <div class="flex items-center gap-2">
+                <UFormField :name="`checklist.${index}.label`" class="min-w-0 flex-1">
+                  <UInput
+                    v-model="item.label"
+                    class="w-full"
+                    :disabled="!canChangeContext"
+                    :placeholder="t('common.action')"
+                  />
+                </UFormField>
+                <UButton
+                  type="button"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-x"
                   :disabled="!canChangeContext"
-                  :placeholder="t('common.action')"
+                  :aria-label="t('common.removeItem')"
+                  @click="form.checklist.splice(index, 1)"
                 />
-              </UFormField><UButton
-                type="button"
-                color="neutral"
-                variant="ghost"
-                icon="i-lucide-x"
-                :disabled="!canChangeContext"
-                :aria-label="t('common.removeItem')"
-                @click="form.checklist.splice(index, 1)"
-              />
-            </div>
+              </div>
+            </template>
           </div>
         </section>
         <UAlert

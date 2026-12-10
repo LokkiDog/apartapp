@@ -48,17 +48,51 @@ function withCalculatedTariff<Shape extends z.ZodRawShape>(shape: Shape) {
   })
 }
 
-const checklistLabelsSchema = z.array(z.string().trim().min(1).max(200)).max(100)
-export type ChecklistItem = { label: string, checked: boolean }
+const checklistLabelSchema = z.string().trim().min(1).max(200)
+export const maxChecklistTemplateItems = 100
+const checklistLabelsSchema = z.array(checklistLabelSchema).max(maxChecklistTemplateItems)
+const checklistGroupNameSchema = z.string().trim().min(1).max(100)
+const checklistGroupSchema = z.object({ name: checklistGroupNameSchema, items: checklistLabelsSchema.min(1) })
+export type ChecklistGroup = z.infer<typeof checklistGroupSchema>
+export type ChecklistTemplateEntry = string | ChecklistGroup
+export type ChecklistItem = { label: string, checked: boolean, group?: string }
 
-export function buildCleaningChecklist(defaultChecklist: readonly string[] = [], additionalChecklist: readonly string[] = []): ChecklistItem[] {
-  return [...defaultChecklist, ...additionalChecklist].map(label => ({ label, checked: false }))
+function isChecklistGroup(entry: ChecklistTemplateEntry): entry is ChecklistGroup {
+  return typeof entry !== 'string'
+}
+
+export function checklistTemplateItemCount(entries: readonly ChecklistTemplateEntry[]) {
+  return entries.reduce((count, entry) => count + (isChecklistGroup(entry) ? entry.items.length : 1), 0)
+}
+
+const checklistTemplateSchema = z.array(z.union([checklistLabelSchema, checklistGroupSchema])).max(maxChecklistTemplateItems)
+  .refine(entries => checklistTemplateItemCount(entries) <= maxChecklistTemplateItems, 'В шаблоне может быть не более 100 пунктов')
+  .superRefine((entries, context) => {
+    const groupNames = new Set<string>()
+    entries.forEach((entry, index) => {
+      if (!isChecklistGroup(entry)) return
+      if (groupNames.has(entry.name)) {
+        context.addIssue({ code: 'custom', path: [index, 'name'], message: 'Названия групп не должны повторяться' })
+      }
+      groupNames.add(entry.name)
+    })
+  })
+
+export function buildCleaningChecklist(defaultChecklist: readonly ChecklistTemplateEntry[] = [], additionalChecklist: readonly string[] = []): ChecklistItem[] {
+  return [...defaultChecklist, ...additionalChecklist].flatMap(entry => isChecklistGroup(entry)
+    ? entry.items.map(label => ({ label, checked: false, group: entry.name }))
+    : [{ label: entry, checked: false }])
+}
+
+export function checklistHasSameItems(checklist: readonly ChecklistItem[], template: readonly ChecklistItem[]) {
+  return checklist.length === template.length
+    && checklist.every((item, index) => item.label === template[index]?.label && item.group === template[index]?.group)
 }
 const apartmentTypeAutoWriteOffSchema = z.object({ consumableId: z.uuid(), quantity: z.coerce.number().finite().positive().max(9_999_999.999) })
 export const apartmentTypeInputSchema = withCalculatedTariff({
   name: z.string().trim().min(1).max(100),
   defaultLinenGuestCount: z.coerce.number().int('Укажите целое число').min(1, 'Укажите хотя бы одного гостя').max(50, 'Максимум 50 гостей').default(2),
-  defaultChecklist: checklistLabelsSchema.default(['Сменить белье и полотенца', 'Проверить санузел и кухню', 'Проверить расходники']),
+  defaultChecklist: checklistTemplateSchema.default(['Сменить белье и полотенца', 'Проверить санузел и кухню', 'Проверить расходники']),
   autoWriteOffs: z.array(apartmentTypeAutoWriteOffSchema).max(500).default([]).superRefine((rules, context) => {
     if (new Set(rules.map(rule => rule.consumableId)).size !== rules.length) context.addIssue({ code: 'custom', message: 'Расходники в автосписании не должны повторяться' })
   })
@@ -189,7 +223,8 @@ export const notificationListQuerySchema = z.object({
 
 export const cleaningAssignmentInputSchema = z.object({ cleanerIds: z.array(z.uuid()).min(1), scheduledOn: z.iso.date(), assignmentComment: z.string().trim().max(2000).optional() })
 export const cleaningTariffOverrideSchema = withCalculatedTariff({ reason: z.string().trim().min(3).max(1000) })
-const cleaningChecklistSchema = z.array(z.object({ label: z.string().trim().min(1).max(200), checked: z.boolean() })).max(200)
+const checklistProgressItemSchema = z.object({ label: z.string().min(1), checked: z.boolean(), group: checklistGroupNameSchema.optional() })
+const cleaningChecklistSchema = z.array(checklistProgressItemSchema.extend({ label: checklistLabelSchema })).max(200)
 export const cleaningInputSchema = withCalculatedTariff({
   apartmentId: z.uuid(),
   stayId: z.uuid().nullable().optional(),
@@ -239,7 +274,7 @@ const cleaningProblemsInputSchema = z.array(cleaningProblemInputSchema).max(50).
 )
 
 export const completionInputSchema = z.object({
-  checklist: z.array(z.object({ label: z.string().min(1), checked: z.boolean() })),
+  checklist: z.array(checklistProgressItemSchema),
   comment: z.string().max(2000).default(''),
   hasProblem: z.boolean().default(false),
   problemDescription: z.string().max(2000).default(''),
@@ -257,7 +292,7 @@ export const completionInputSchema = z.object({
 })
 
 export const workProgressInputSchema = z.object({
-  checklist: z.array(z.object({ label: z.string().min(1), checked: z.boolean() })),
+  checklist: z.array(checklistProgressItemSchema),
   comment: z.string().max(2000).default(''),
   hasProblem: z.boolean().default(false),
   problemDescription: z.string().max(2000).default(''),

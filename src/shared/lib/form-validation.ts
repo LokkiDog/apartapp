@@ -52,6 +52,7 @@ function issueMessage(issue: z.core.$ZodIssue, t: Translate) {
     'Выезд должен быть позже заезда': 'validation.checkoutAfterCheckin',
     'Собственники не должны повторяться': 'validation.uniqueOwners',
     'Расходники в автосписании не должны повторяться': 'validation.uniqueConsumables',
+    'Названия групп не должны повторяться': 'apartmentTypes.uniqueGroups',
     'Опишите проблему': 'validation.problemDescriptionRequired',
     'Заполните поле для публикации': 'validation.required',
     'Неверный номер телефона': 'profileDetails.invalidPhone',

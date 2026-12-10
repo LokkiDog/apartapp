@@ -1,10 +1,10 @@
 import { and, asc, eq, gte, inArray, or } from 'drizzle-orm'
 import Decimal from 'decimal.js'
-import { apartmentInputSchema, apartmentOwnerSettingsSchema, apartmentTypeInputSchema, apartmentUpdateSchema, isApartmentOwnerEligible } from '@contracts/crm'
+import { apartmentInputSchema, apartmentOwnerSettingsSchema, apartmentTypeInputSchema, apartmentUpdateSchema, checklistTemplateItemCount, isApartmentOwnerEligible, type ChecklistItem, type ChecklistTemplateEntry } from '@contracts/crm'
 import { canManageApartment, managedApartmentIds, requireRole, type Actor } from '../../infrastructure/auth/actor'
 import { writeAuditLog } from '../../infrastructure/audit/log'
 import { db } from '../../infrastructure/database/client'
-import { apartmentConsumables, apartmentManagers, apartmentTypeConsumableWriteOffs, apartmentTypes, apartments, apartmentPublications, attachments, cleaningAssignments, cleaningProblems, cleanings, consumables, financialEntries, hotels, inventoryLots, inventoryMovements, organizations, stays, tasks, users, type ChecklistItem, type CleaningTariff } from '../../infrastructure/database/schema'
+import { apartmentConsumables, apartmentManagers, apartmentTypeConsumableWriteOffs, apartmentTypes, apartments, apartmentPublications, attachments, cleaningAssignments, cleaningProblems, cleanings, consumables, financialEntries, hotels, inventoryLots, inventoryMovements, organizations, stays, tasks, users, type CleaningTariff } from '../../infrastructure/database/schema'
 import { fileStorage } from '../../infrastructure/storage/local'
 import { serializeApartment } from './apartment-view'
 import { buildCleaningChecklist, isUntouchedChecklistTemplate, sofiaToday } from '../cleaning/checklist-template'
@@ -30,8 +30,8 @@ function validateTariff(data: { ownerTotalEur: number, cleanerPoolEur: number, l
   }
 }
 
-function validateCombinedChecklist(defaultChecklist: readonly string[], additionalChecklist: readonly string[]) {
-  if (defaultChecklist.length + additionalChecklist.length > 200) {
+function validateCombinedChecklist(defaultChecklist: readonly ChecklistTemplateEntry[], additionalChecklist: readonly string[]) {
+  if (checklistTemplateItemCount(defaultChecklist) + additionalChecklist.length > 200) {
     throw createError({ statusCode: 400, statusMessage: 'В итоговом чек-листе может быть не более 200 пунктов' })
   }
 }
@@ -269,19 +269,27 @@ async function syncFutureTemplateCleanings(
   previousTemplate: ReturnType<typeof buildCleaningChecklist>,
   nextTemplate: ReturnType<typeof buildCleaningChecklist>
 ) {
+  const today = sofiaToday()
   const candidates = await tx.query.cleanings.findMany({
     where: and(
       eq(cleanings.organizationId, organizationId),
       eq(cleanings.apartmentId, apartmentId),
       inArray(cleanings.status, ['unassigned', 'assigned']),
-      gte(cleanings.scheduledOn, sofiaToday())
+      gte(cleanings.scheduledOn, today)
     )
   }) as Array<{ id: string, checklist: ChecklistItem[] }>
   await Promise.all(candidates
     .filter(cleaning => isUntouchedChecklistTemplate(cleaning.checklist, previousTemplate))
     .map(cleaning => tx.update(cleanings)
       .set({ checklist: nextTemplate.map(item => ({ ...item })), updatedAt: new Date() })
-      .where(and(eq(cleanings.id, cleaning.id), eq(cleanings.organizationId, organizationId))))
+      .where(and(
+        eq(cleanings.id, cleaning.id),
+        eq(cleanings.organizationId, organizationId),
+        eq(cleanings.apartmentId, apartmentId),
+        inArray(cleanings.status, ['unassigned', 'assigned']),
+        gte(cleanings.scheduledOn, today),
+        eq(cleanings.checklist, cleaning.checklist)
+      )))
   )
 }
 

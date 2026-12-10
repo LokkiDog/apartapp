@@ -1,4 +1,5 @@
 import type { NameTranslations } from '../../../shared/utils/localized-name'
+import type { ChecklistItem, ChecklistTemplateEntry } from '@contracts/crm'
 import { currencies, defaultCurrency } from '@contracts/currency'
 import { relations, sql } from 'drizzle-orm'
 import {
@@ -153,7 +154,7 @@ export const apartmentTypes = pgTable('apartment_types', {
   laundryEur: numeric('laundry_eur', { precision: 12, scale: 2, mode: 'number' }).notNull(),
   serviceEur: numeric('service_eur', { precision: 12, scale: 2, mode: 'number' }).notNull(),
   defaultLinenGuestCount: integer('default_linen_guest_count').notNull().default(2),
-  defaultChecklist: jsonb('default_checklist').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  defaultChecklist: jsonb('default_checklist').$type<ChecklistTemplateEntry[]>().notNull().default(sql`'[]'::jsonb`),
   ...timestamps
 }, table => [
   check('apartment_type_tariff_nonnegative', sql`${table.ownerTotalEur} >= 0 AND ${table.cleanerPoolEur} >= 0 AND ${table.laundryEur} >= 0 AND ${table.serviceEur} >= 0`),
@@ -655,11 +656,6 @@ export interface CleaningTariff {
   cleanerPoolEur: number
   laundryEur: number
   serviceEur: number
-}
-
-export interface ChecklistItem {
-  label: string
-  checked: boolean
 }
 
 export const usersRelations = relations(users, ({ many }) => ({

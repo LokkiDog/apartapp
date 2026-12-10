@@ -1,3 +1,5 @@
+import type { ChecklistTemplateEntry } from '@contracts/crm'
+
 export interface Apartment {
   id: string
   name: string
@@ -8,6 +10,6 @@ export interface Apartment {
   status: string
   hotel: { id: string; name: string }
   tariffOverride?: { ownerTotalEur: number; cleanerPoolEur: number; laundryEur: number; serviceEur: number } | null
-  type?: { ownerTotalEur: number; cleanerPoolEur: number; laundryEur: number; serviceEur: number; defaultChecklist?: string[] } | null
+  type?: { ownerTotalEur: number; cleanerPoolEur: number; laundryEur: number; serviceEur: number; defaultChecklist?: ChecklistTemplateEntry[] } | null
   managers: Array<{ id: string; name: string }>
 }

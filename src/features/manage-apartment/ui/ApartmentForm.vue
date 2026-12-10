@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from '@nuxt/ui'
 import { apartmentInputSchema, isApartmentOwnerEligible, type ApartmentInput } from '@contracts/crm'
+import { ChecklistTemplateList } from '#fsd/entities/apartment'
 import { useCurrentUser } from '#fsd/shared/auth'
 import { createFormValidator, useSubmitFormValidation } from '#fsd/shared/lib'
 import {
@@ -173,11 +174,7 @@ async function save(event: FormSubmitEvent<ApartmentInput>) {
 
       <div class="mt-5">
         <p class="text-sm font-semibold">{{ t('apartmentChecklist.inherited') }}</p>
-        <ul v-if="inheritedChecklist.length" class="mt-2 space-y-1 text-sm text-[var(--color-muted)]">
-          <li v-for="(item, index) in inheritedChecklist" :key="`${form.apartmentTypeId}-${index}`" class="flex items-start gap-2">
-            <span class="mt-1 text-[var(--color-primary)]">{{ index + 1 }}.</span><span>{{ item }}</span>
-          </li>
-        </ul>
+        <ChecklistTemplateList v-if="inheritedChecklist.length" :entries="inheritedChecklist" class="mt-2" />
         <p v-else class="mt-2 text-sm text-[var(--color-muted)]">{{ t('apartmentChecklist.noInherited') }}</p>
       </div>
 
@@ -188,7 +185,7 @@ async function save(event: FormSubmitEvent<ApartmentInput>) {
         </div>
         <div v-if="form.additionalChecklist.length" class="mt-3 space-y-2">
           <div v-for="(item, index) in form.additionalChecklist" :key="index" class="checklist-edit-row">
-            <span class="grid size-8 shrink-0 place-items-center text-sm tabular-nums text-[var(--color-muted)]">{{ inheritedChecklist.length + index + 1 }}</span>
+            <span class="grid size-8 shrink-0 place-items-center text-sm tabular-nums text-[var(--color-muted)]">{{ index + 1 }}</span>
             <UFormField :name="`additionalChecklist.${index}`" class="min-w-0 flex-1"><UInput v-model="form.additionalChecklist[index]" class="w-full" :placeholder="t('common.action')" /></UFormField>
             <div class="checklist-edit-actions">
               <UButton type="button" color="neutral" variant="ghost" size="sm" icon="i-lucide-chevron-up" :disabled="index === 0" :aria-label="t('common.action')" @click="moveChecklistItem(index, -1)" />
