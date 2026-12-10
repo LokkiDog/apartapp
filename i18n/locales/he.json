@@ -755,6 +755,9 @@
     "delete": "מחיקה"
   },
   "apartmentTypes": {
+    "discardTitle": "לצאת בלי לשמור?",
+    "discardDescription": "שינויים שלא נשמרו יאבדו.",
+    "discardConfirm": "יציאה",
     "title": "סוגים",
     "add": "הוספת סוג",
     "edit": "עריכת סוג ותעריף",

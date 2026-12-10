@@ -2,7 +2,7 @@
 import Decimal from 'decimal.js'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { createFormValidator, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
-import { MoneyInput, PageHeader, EmptyState, DeleteConfirmModal, ResponsiveFormDialog } from '#fsd/shared/ui'
+import { ConfirmActionModal, MoneyInput, PageHeader, EmptyState, DeleteConfirmModal, ResponsiveFormDialog } from '#fsd/shared/ui'
 import { useCurrentUser } from '#fsd/shared/auth'
 import { useI18n } from 'vue-i18n'
 import { apartmentTypeInputSchema } from '@contracts/crm'
@@ -20,13 +20,44 @@ const open = ref(false); const pending = ref(false); const error = ref('')
 const deleteOpen = ref(false); const deletePending = ref(false); const typeToDelete = ref<ApartmentType | null>(null)
 const typeToEdit = ref<ApartmentType | null>(null)
 const form = reactive({ name: '', defaultLinenGuestCount: 2, cleanerPoolEur: 0 as number | null, laundryEur: 0 as number | null, serviceEur: 0 as number | null, defaultChecklist: [] as string[], autoWriteOffs: [] as AutoWriteOff[] })
+const discardOpen = ref(false)
+let initialEditForm = ''
 const validation = useSubmitFormValidation()
 const validate = createFormValidator(apartmentTypeInputSchema, t)
 const totalEur = computed(() => Number(new Decimal(form.cleanerPoolEur ?? 0).plus(form.laundryEur ?? 0).plus(form.serviceEur ?? 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)))
 const checklistTemplate = computed(() => [t('common.checklistLinen'), t('common.checklistBathroom'), t('common.checklistSupplies')])
 function resetForm() { Object.assign(form, { name: '', defaultLinenGuestCount: 2, cleanerPoolEur: 0, laundryEur: 0, serviceEur: 0, defaultChecklist: [...checklistTemplate.value], autoWriteOffs: [] }) }
 function openCreate() { typeToEdit.value = null; resetForm(); validation.reset(); error.value = ''; open.value = true }
-function openEdit(type: ApartmentType) { typeToEdit.value = type; Object.assign(form, { name: type.name, defaultLinenGuestCount: type.defaultLinenGuestCount, cleanerPoolEur: type.cleanerPoolEur, laundryEur: type.laundryEur, serviceEur: type.serviceEur, defaultChecklist: [...(type.defaultChecklist ?? checklistTemplate.value)], autoWriteOffs: (type.autoWriteOffs ?? []).map(rule => ({ ...rule, quantity: Number(rule.quantity) })) }); validation.reset(); error.value = ''; open.value = true }
+function openEdit(type: ApartmentType) {
+  typeToEdit.value = type
+  Object.assign(form, {
+    name: type.name,
+    defaultLinenGuestCount: type.defaultLinenGuestCount,
+    cleanerPoolEur: type.cleanerPoolEur,
+    laundryEur: type.laundryEur,
+    serviceEur: type.serviceEur,
+    defaultChecklist: [...(type.defaultChecklist ?? checklistTemplate.value)],
+    autoWriteOffs: (type.autoWriteOffs ?? []).map(rule => ({ ...rule, quantity: Number(rule.quantity) }))
+  })
+  initialEditForm = JSON.stringify(form)
+  validation.reset()
+  error.value = ''
+  open.value = true
+}
+
+function requestClose() {
+  if (pending.value) return
+  if (typeToEdit.value && JSON.stringify(form) !== initialEditForm) {
+    discardOpen.value = true
+    return
+  }
+  open.value = false
+}
+
+function discardChanges() {
+  discardOpen.value = false
+  open.value = false
+}
 async function save() { pending.value = true; error.value = ''; try { await $fetch(typeToEdit.value ? `/api/apartment-types/${typeToEdit.value.id}` : '/api/apartment-types', { method: typeToEdit.value ? 'PATCH' : 'POST', body: form }); open.value = false; typeToEdit.value = null; resetForm(); await refresh() } catch (cause: any) { error.value = cause?.data?.statusMessage ?? t('common.error') } finally { pending.value = false } }
 function askToDelete(type: ApartmentType) { typeToDelete.value = type; error.value = ''; deleteOpen.value = true }
 function typeMenuItems(type: ApartmentType): DropdownMenuItem[] {
@@ -72,7 +103,7 @@ async function removeType() { if (!typeToDelete.value) return; deletePending.val
     </div>
     <EmptyState v-else icon="i-lucide-coins" :title="t('apartmentTypes.emptyTitle')" :description="t('apartmentTypes.emptyDescription')" />
 
-    <ResponsiveFormDialog v-model:open="open" :title="typeToEdit ? t('apartmentTypes.edit') : t('apartmentTypes.new')" :modal="true" :overlay="true">
+    <ResponsiveFormDialog :open="open" :title="typeToEdit ? t('apartmentTypes.edit') : t('apartmentTypes.new')" :modal="true" :overlay="true" @update:open="isOpen => !isOpen && requestClose()">
       <template #body>
         <UForm :key="validation.formKey.value" id="apartment-type-form" :state="form" :validate="validate" :validate-on="validation.validateOn.value" novalidate class="form-grid" @error="validation.onError" @submit="save">
           <UFormField name="name" :label="t('apartmentTypes.name')"><UInput v-model="form.name" placeholder="Studio" /></UFormField>
@@ -85,8 +116,17 @@ async function removeType() { if (!typeToDelete.value) return; deletePending.val
           <UAlert v-if="error && !deleteOpen" color="error" variant="soft" :description="error" />
         </UForm>
       </template>
-      <template #footer><div class="form-actions form-actions--footer"><UButton type="button" color="neutral" variant="ghost" @click="open = false">{{ t('common.cancel') }}</UButton><UButton type="submit" form="apartment-type-form" :loading="pending">{{ typeToEdit ? t('common.save') : t('apartmentTypes.create') }}</UButton></div></template>
+      <template #footer><div class="form-actions form-actions--footer"><UButton type="button" color="neutral" variant="ghost" :disabled="pending" @click="requestClose">{{ t('common.cancel') }}</UButton><UButton type="submit" form="apartment-type-form" :loading="pending">{{ typeToEdit ? t('common.save') : t('apartmentTypes.create') }}</UButton></div></template>
     </ResponsiveFormDialog>
+    <ConfirmActionModal
+      v-model:open="discardOpen"
+      :ui="{ overlay: 'z-40!', content: 'z-40!' }"
+      :title="t('apartmentTypes.discardTitle')"
+      :description="t('apartmentTypes.discardDescription')"
+      :confirm-label="t('apartmentTypes.discardConfirm')"
+      cancel-primary
+      @confirm="discardChanges"
+    />
     <DeleteConfirmModal v-model:open="deleteOpen" :title="t('common.deleteForever')" :description="t('common.irreversible')" :loading="deletePending" :error="error" @confirm="removeType" />
   </section>
 </template>

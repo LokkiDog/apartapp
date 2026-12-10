@@ -755,6 +755,9 @@
     "delete": "Delete"
   },
   "apartmentTypes": {
+    "discardTitle": "Exit without saving?",
+    "discardDescription": "Unsaved changes will be lost.",
+    "discardConfirm": "Exit",
     "title": "Types",
     "add": "Add type",
     "edit": "Edit type and rate",
