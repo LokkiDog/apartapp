@@ -1,3 +1,5 @@
+import type { ChecklistItem } from '@contracts/crm'
+
 export type Task = {
   id: string
   apartmentId: string
@@ -10,7 +12,7 @@ export type Task = {
   status: string
   dueOn: string | null
   ownerCostEur: number
-  checklist: Array<{ label: string; checked: boolean }>
+  checklist: ChecklistItem[]
   comment: string
   hasProblem: boolean
   problemDescription: string

@@ -1,13 +1,14 @@
-import { and, asc, eq, gte, inArray, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import Decimal from 'decimal.js'
-import { apartmentInputSchema, apartmentOwnerSettingsSchema, apartmentTypeInputSchema, apartmentUpdateSchema, checklistTemplateItemCount, isApartmentOwnerEligible, type ChecklistItem, type ChecklistTemplateEntry } from '@contracts/crm'
+import { apartmentInputSchema, apartmentOwnerSettingsSchema, apartmentTypeInputSchema, apartmentUpdateSchema, checklistTemplateItemCount, isApartmentOwnerEligible, type ChecklistTemplateEntry } from '@contracts/crm'
 import { canManageApartment, managedApartmentIds, requireRole, type Actor } from '../../infrastructure/auth/actor'
 import { writeAuditLog } from '../../infrastructure/audit/log'
 import { db } from '../../infrastructure/database/client'
 import { apartmentConsumables, apartmentManagers, apartmentTypeConsumableWriteOffs, apartmentTypes, apartments, apartmentPublications, attachments, cleaningAssignments, cleaningProblems, cleanings, consumables, financialEntries, hotels, inventoryLots, inventoryMovements, organizations, stays, tasks, users, type CleaningTariff } from '../../infrastructure/database/schema'
 import { fileStorage } from '../../infrastructure/storage/local'
 import { serializeApartment } from './apartment-view'
-import { buildCleaningChecklist, isUntouchedChecklistTemplate, sofiaToday } from '../cleaning/checklist-template'
+import { buildCleaningChecklist } from '../cleaning/checklist-template'
+import { checklistConfigurationForUpdate, lockChecklistConfiguration, resolveChecklistConfiguration, syncFutureTemplateCleanings } from '../checklist/checklist-configuration'
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -30,8 +31,8 @@ function validateTariff(data: { ownerTotalEur: number, cleanerPoolEur: number, l
   }
 }
 
-function validateCombinedChecklist(defaultChecklist: readonly ChecklistTemplateEntry[], additionalChecklist: readonly string[]) {
-  if (checklistTemplateItemCount(defaultChecklist) + additionalChecklist.length > 200) {
+function validateCombinedChecklist(defaultChecklist: readonly ChecklistTemplateEntry[], additionalChecklist: readonly ChecklistTemplateEntry[]) {
+  if (checklistTemplateItemCount(defaultChecklist) + checklistTemplateItemCount(additionalChecklist) > 200) {
     throw createError({ statusCode: 400, statusMessage: 'В итоговом чек-листе может быть не более 200 пунктов' })
   }
 }
@@ -39,9 +40,15 @@ function validateCombinedChecklist(defaultChecklist: readonly ChecklistTemplateE
 export async function createApartmentType(actor: Actor, input: unknown) {
   requireRole(actor, 'administrator')
   const data = apartmentTypeInputSchema.parse(input)
-  const { autoWriteOffs, ...typeData } = data
+  const { autoWriteOffs, checklistConfiguration, defaultChecklist, ...typeData } = data
   const [type] = await db.transaction(async tx => {
-    const [created] = await tx.insert(apartmentTypes).values({ organizationId: actor.organizationId, ...typeData }).returning()
+    await lockChecklistConfiguration(tx, actor.organizationId)
+    const entries = checklistConfiguration
+      ? await resolveChecklistConfiguration(tx, actor.organizationId, checklistConfiguration)
+      : defaultChecklist
+    const [created] = await tx.insert(apartmentTypes).values({
+      organizationId: actor.organizationId, ...typeData, checklistConfiguration, defaultChecklist: entries
+    }).returning()
     if (created) await replaceApartmentTypeWriteOffs(tx, actor.organizationId, created.id, autoWriteOffs)
     return [created]
   })
@@ -61,6 +68,7 @@ export async function deleteApartmentType(actor: Actor, apartmentTypeId: string)
   if (!type) throw createError({ statusCode: 404, statusMessage: 'Тип апартамента не найден' })
 
   const storageKeys = await db.transaction(async tx => {
+    await lockChecklistConfiguration(tx, actor.organizationId)
     const linkedApartments = await tx
       .select({ id: apartments.id })
       .from(apartments)
@@ -79,14 +87,22 @@ export async function deleteApartmentType(actor: Actor, apartmentTypeId: string)
 export async function updateApartmentType(actor: Actor, apartmentTypeId: string, input: unknown) {
   requireRole(actor, 'administrator')
   const data = apartmentTypeInputSchema.parse(input)
-  const { autoWriteOffs, ...typeData } = data
-  const existing = await db.query.apartmentTypes.findFirst({
-    where: and(eq(apartmentTypes.id, apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId))
-  })
-  if (!existing) throw createError({ statusCode: 404, statusMessage: 'Тип апартамента не найден' })
+  const { autoWriteOffs, checklistConfiguration, defaultChecklist, ...typeData } = data
   const [updated] = await db.transaction(async tx => {
+    await lockChecklistConfiguration(tx, actor.organizationId)
+    const existing = await tx.query.apartmentTypes.findFirst({
+      where: and(eq(apartmentTypes.id, apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId))
+    })
+    if (!existing) throw createError({ statusCode: 404, statusMessage: 'Тип апартамента не найден' })
+    const legacy = typeof input === 'object' && input !== null && Object.hasOwn(input, 'defaultChecklist') ? defaultChecklist : undefined
+    const configuration = checklistConfigurationForUpdate(checklistConfiguration, legacy, {
+      entries: existing.defaultChecklist, configuration: existing.checklistConfiguration
+    })
+    const entries = configuration
+      ? await resolveChecklistConfiguration(tx, actor.organizationId, configuration)
+      : existing.defaultChecklist
     const [saved] = await tx.update(apartmentTypes)
-      .set({ ...typeData, updatedAt: new Date() })
+      .set({ ...typeData, checklistConfiguration: configuration, defaultChecklist: entries, updatedAt: new Date() })
       .where(and(eq(apartmentTypes.id, apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId)))
       .returning()
     if (saved) {
@@ -181,19 +197,23 @@ async function replaceApartmentManagers(tx: any, organizationId: string, apartme
 export async function createApartment(actor: Actor, input: unknown) {
   requireRole(actor, 'administrator')
   const data = apartmentInputSchema.parse(input)
-  const { managerIds, ...apartmentData } = data
+  const { managerIds, checklistConfiguration, additionalChecklist, ...apartmentData } = data
   const hotel = await db.query.hotels.findFirst({ where: and(eq(hotels.id, data.hotelId), eq(hotels.organizationId, actor.organizationId)) })
   if (!hotel || hotel.status !== 'active') throw createError({ statusCode: 400, statusMessage: 'Выберите активный отель' })
   await validateManagers(actor, managerIds)
-  const type = await db.query.apartmentTypes.findFirst({ where: and(eq(apartmentTypes.id, data.apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId)) })
-  if (!type) throw createError({ statusCode: 400, statusMessage: 'Тип апартамента не найден' })
-  validateCombinedChecklist(type.defaultChecklist, data.additionalChecklist)
   if (data.tariffOverride) validateTariff(data.tariffOverride)
   const apartment = await db.transaction(async tx => {
+    await lockChecklistConfiguration(tx, actor.organizationId)
+    const type = await tx.query.apartmentTypes.findFirst({ where: and(eq(apartmentTypes.id, data.apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId)) })
+    if (!type) throw createError({ statusCode: 400, statusMessage: 'Тип апартамента не найден' })
+    const entries = checklistConfiguration
+      ? await resolveChecklistConfiguration(tx, actor.organizationId, checklistConfiguration)
+      : additionalChecklist
+    validateCombinedChecklist(type.defaultChecklist, entries)
     if (typeof input === 'object' && input !== null && Object.hasOwn(input, 'automaticLinenCollection')) {
       await requireAutomaticLinenCollection(tx, actor.organizationId)
     }
-    const [created] = await tx.insert(apartments).values({ ...apartmentData, organizationId: actor.organizationId, tariffOverride: apartmentData.tariffOverride ?? null }).returning()
+    const [created] = await tx.insert(apartments).values({ ...apartmentData, checklistConfiguration, additionalChecklist: entries, organizationId: actor.organizationId, tariffOverride: apartmentData.tariffOverride ?? null }).returning()
     if (!created) throw createError({ statusCode: 500, statusMessage: 'Не удалось создать апартамент' })
     await replaceApartmentManagers(tx, actor.organizationId, created.id, managerIds)
     return created
@@ -231,25 +251,38 @@ export async function updateApartment(actor: Actor, apartmentId: string, input: 
   }
 
   const data = apartmentUpdateSchema.parse(input)
-  const { managerIds, ...apartmentData } = data
+  const { managerIds, checklistConfiguration, additionalChecklist, ...apartmentData } = data
   if (data.hotelId && data.hotelId !== existing.hotelId) {
     const hotel = await db.query.hotels.findFirst({ where: and(eq(hotels.id, data.hotelId), eq(hotels.organizationId, actor.organizationId), eq(hotels.status, 'active')) })
     if (!hotel) throw createError({ statusCode: 400, statusMessage: 'Нельзя перенести апартамент в неактивный отель' })
   }
   if (managerIds !== undefined) await validateManagers(actor, managerIds)
-  const nextType = data.apartmentTypeId
-    ? await db.query.apartmentTypes.findFirst({ where: and(eq(apartmentTypes.id, data.apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId)) })
-    : existing.type
-  if (!nextType) throw createError({ statusCode: 400, statusMessage: 'Тип апартамента не найден' })
-  validateCombinedChecklist(nextType.defaultChecklist, data.additionalChecklist ?? existing.additionalChecklist)
   if (data.tariffOverride) validateTariff(data.tariffOverride)
   const updated = await db.transaction(async tx => {
+    await lockChecklistConfiguration(tx, actor.organizationId)
+    const current = await tx.query.apartments.findFirst({
+      where: and(eq(apartments.id, apartmentId), eq(apartments.organizationId, actor.organizationId)),
+      with: { type: true }
+    })
+    if (!current) throw createError({ statusCode: 404, statusMessage: 'Апартамент не найден' })
+    const nextType = data.apartmentTypeId && data.apartmentTypeId !== current.apartmentTypeId
+      ? await tx.query.apartmentTypes.findFirst({ where: and(eq(apartmentTypes.id, data.apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId)) })
+      : current.type
+    if (!nextType) throw createError({ statusCode: 400, statusMessage: 'Тип апартамента не найден' })
+    const configuration = checklistConfigurationForUpdate(checklistConfiguration, additionalChecklist, {
+      entries: current.additionalChecklist, configuration: current.checklistConfiguration
+    })
+    const entries = configuration
+      ? await resolveChecklistConfiguration(tx, actor.organizationId, configuration)
+      : current.additionalChecklist
+    validateCombinedChecklist(nextType.defaultChecklist, entries)
     if (data.automaticLinenCollection !== undefined) await requireAutomaticLinenCollection(tx, actor.organizationId)
-    const [changed] = await tx.update(apartments).set({ ...apartmentData, updatedAt: new Date() })
+    const [changed] = await tx.update(apartments)
+      .set({ ...apartmentData, checklistConfiguration: configuration, additionalChecklist: entries, updatedAt: new Date() })
       .where(and(eq(apartments.id, apartmentId), eq(apartments.organizationId, actor.organizationId))).returning()
     if (managerIds !== undefined) await replaceApartmentManagers(tx, actor.organizationId, apartmentId, managerIds)
     if (changed) {
-      const previousTemplate = buildCleaningChecklist(existing.type.defaultChecklist, existing.additionalChecklist)
+      const previousTemplate = buildCleaningChecklist(current.type.defaultChecklist, current.additionalChecklist)
       const nextTemplate = buildCleaningChecklist(nextType.defaultChecklist, changed.additionalChecklist)
       if (JSON.stringify(previousTemplate) !== JSON.stringify(nextTemplate)) {
         await syncFutureTemplateCleanings(tx, actor.organizationId, apartmentId, previousTemplate, nextTemplate)
@@ -260,37 +293,6 @@ export async function updateApartment(actor: Actor, apartmentId: string, input: 
   if (!updated) throw createError({ statusCode: 500, statusMessage: 'Не удалось обновить апартамент' })
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: data.hotelId !== existing.hotelId ? 'apartment.hotel_changed' : 'apartment.updated', entityType: 'apartment', entityId: apartmentId, payload: { before: { hotelId: existing.hotelId }, after: data } })
   return getApartment(actor, updated.id)
-}
-
-async function syncFutureTemplateCleanings(
-  tx: any,
-  organizationId: string,
-  apartmentId: string,
-  previousTemplate: ReturnType<typeof buildCleaningChecklist>,
-  nextTemplate: ReturnType<typeof buildCleaningChecklist>
-) {
-  const today = sofiaToday()
-  const candidates = await tx.query.cleanings.findMany({
-    where: and(
-      eq(cleanings.organizationId, organizationId),
-      eq(cleanings.apartmentId, apartmentId),
-      inArray(cleanings.status, ['unassigned', 'assigned']),
-      gte(cleanings.scheduledOn, today)
-    )
-  }) as Array<{ id: string, checklist: ChecklistItem[] }>
-  await Promise.all(candidates
-    .filter(cleaning => isUntouchedChecklistTemplate(cleaning.checklist, previousTemplate))
-    .map(cleaning => tx.update(cleanings)
-      .set({ checklist: nextTemplate.map(item => ({ ...item })), updatedAt: new Date() })
-      .where(and(
-        eq(cleanings.id, cleaning.id),
-        eq(cleanings.organizationId, organizationId),
-        eq(cleanings.apartmentId, apartmentId),
-        inArray(cleanings.status, ['unassigned', 'assigned']),
-        gte(cleanings.scheduledOn, today),
-        eq(cleanings.checklist, cleaning.checklist)
-      )))
-  )
 }
 
 export async function archiveApartment(actor: Actor, apartmentId: string) {

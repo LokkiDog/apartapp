@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Apartment } from "#fsd/entities/apartment";
 import { ApartmentSelect } from "#fsd/entities/apartment";
+import { WorkChecklistField } from "#fsd/entities/checklist";
 import type { Cleaning } from "#fsd/entities/cleaning";
 import type { Stay } from "#fsd/entities/stay";
 import {
@@ -12,7 +13,7 @@ import { DateInput, GroupedUserMultiSelect, MoneyInput, ResponsiveFormDialog } f
 import { useI18n } from "vue-i18n";
 import { buildCleaningChecklist, checklistHasSameItems, cleaningInputSchema, type ChecklistItem } from "@contracts/crm";
 
-export type CleaningDraft = {
+type CleaningFormState = {
   apartmentId: string;
   stayId: string | null;
   cleanerIds: string[];
@@ -27,6 +28,8 @@ export type CleaningDraft = {
   checklist: ChecklistItem[];
   reason: string;
 };
+
+export type CleaningDraft = Omit<CleaningFormState, "checklist"> & { checklist?: ChecklistItem[]; checklistCustomized?: boolean };
 
 const props = withDefaults(
   defineProps<{
@@ -50,7 +53,7 @@ const { formatMoney } = useMoneyFormat();
 const linked = ref(
   Boolean(props.initialStayId || props.editingCleaning?.stayId),
 );
-const form = reactive<CleaningDraft>({
+const form = reactive<CleaningFormState>({
   apartmentId: "",
   stayId: null,
   cleanerIds: [],
@@ -136,10 +139,12 @@ function checklistFromApartment(apartmentId: string) {
     apartment?.additionalChecklist ?? [],
   );
 }
+const checklistMode = ref<boolean>();
 const checklistChanged = computed(() => {
   if (!form.apartmentId) return false;
   const template = checklistFromApartment(form.apartmentId);
   return (
+    (checklistMode.value ?? props.editingCleaning?.checklistCustomized) === true ||
     !checklistHasSameItems(form.checklist, template) ||
     form.checklist.some((item, index) => item.checked !== template[index]?.checked)
   );
@@ -164,6 +169,7 @@ function reset() {
   const stay = props.stays.find((item) => item.id === stayId);
   const apartmentId = cleaning?.apartmentId ?? stay?.apartmentId ?? "";
   pendingTariffApartmentId = null;
+  checklistMode.value = undefined;
   cleanerSelectOpen.value = false;
   linked.value = Boolean(stayId);
   showAllStays.value = false;
@@ -220,15 +226,21 @@ watch(linked, (value) => {
 });
 function chooseApartment(apartmentId: string) {
   form.apartmentId = apartmentId;
-  if (props.editingCleaning) return;
-  applyApartmentTariff(apartmentId);
-  form.checklist = checklistFromApartment(apartmentId);
 }
 watch(
   () => form.apartmentId,
-  (value) => {
-    if (!value || props.editingCleaning) return;
-    applyApartmentTariff(value);
+  (value, previous) => {
+    if (!value || !props.open) return;
+    if (value === props.editingCleaning?.apartmentId && checklistMode.value === undefined) return;
+    if (!props.editingCleaning) {
+      applyApartmentTariff(value);
+      if (checklistMode.value !== true) form.checklist = checklistFromApartment(value);
+    } else if (checklistMode.value === false || (checklistMode.value === undefined && (
+      props.editingCleaning.checklistCustomized === false ||
+      (props.editingCleaning.checklistCustomized == null && checklistHasSameItems(form.checklist, checklistFromApartment(previous)) && form.checklist.every(item => !item.checked))
+    ))) {
+      restoreChecklistTemplate();
+    }
   },
 );
 watch(
@@ -236,19 +248,27 @@ watch(
   () => {
     if (pendingTariffApartmentId === form.apartmentId && !props.editingCleaning)
       applyApartmentTariff(form.apartmentId);
+    if (props.open && !props.editingCleaning && checklistMode.value !== true)
+      form.checklist = checklistFromApartment(form.apartmentId);
   },
 );
-function addChecklistItem() {
-  form.checklist.push({ label: "", checked: false });
+function customizeChecklist(items: ChecklistItem[]) {
+  form.checklist = items;
+  checklistMode.value = true;
 }
 function restoreChecklistTemplate() {
   form.checklist = checklistFromApartment(form.apartmentId);
+  checklistMode.value = false;
 }
 function emitSubmit() {
+  const { checklist, ...draft } = form;
   emit("submit", {
-    ...form,
+    ...draft,
     stayId: linked.value ? form.stayId : null,
-    checklist: form.checklist.filter((item) => item.label.trim()),
+    ...(checklistMode.value === undefined ? {} : {
+      checklistCustomized: checklistMode.value,
+      checklist: checklistMode.value ? checklist.filter(item => item.label.trim()) : undefined,
+    }),
   });
 }
 function confirmWithoutAssignee() {
@@ -266,6 +286,8 @@ function submit() {
 
 <template>
   <ResponsiveFormDialog
+    confirm-outside-close
+    :outside-close-blocked="pending"
     :open="open"
     :title="
       editingCleaning
@@ -290,205 +312,147 @@ function submit() {
         @error="validation.onError"
         @submit="submit"
       >
-        <UFormField v-if="!editingCleaning" :label="t('common.cleaningType')"
-          ><UFieldGroup class="w-full"
-            ><UButton
-              type="button"
-              class="flex-1"
-              :variant="linked ? 'solid' : 'soft'"
-              @click="linked = true"
-              >{{ t("common.byBooking") }}</UButton
-            ><UButton
-              type="button"
-              class="flex-1"
-              :variant="!linked ? 'solid' : 'soft'"
-              @click="linked = false"
-              >{{ t("common.unscheduled") }}</UButton
-            ></UFieldGroup
-          ></UFormField
-        >
-        <div
-          class="cleaning-context-fields"
-          :class="{ 'cleaning-context-fields--linked': linked }"
-        >
-          <UFormField v-if="linked" name="stayId" :label="t('common.booking')"
-            ><USelect
+        <section aria-labelledby="cleaning-context-heading" class="space-y-3">
+          <h3 id="cleaning-context-heading" class="font-semibold">{{ t('work.assignmentContext') }}</h3>
+          <UFormField v-if="!editingCleaning" :label="t('common.cleaningType')">
+            <UFieldGroup class="w-full">
+              <UButton type="button" class="flex-1 justify-center" :variant="linked ? 'solid' : 'soft'" :aria-pressed="linked" @click="linked = true">
+                {{ t('common.byBooking') }}
+              </UButton>
+              <UButton type="button" class="flex-1 justify-center" :variant="!linked ? 'solid' : 'soft'" :aria-pressed="!linked" @click="linked = false">
+                {{ t('common.unscheduled') }}
+              </UButton>
+            </UFieldGroup>
+          </UFormField>
+          <UFormField v-if="linked" name="stayId" :label="t('common.booking')">
+            <USelect
               :model-value="form.stayId ?? undefined"
-              :items="
-                availableStays.map((stay) => ({
-                  label: `${stay.apartment.name} · ${t('common.departure')} ${stay.checkOutOn}`,
-                  value: stay.id,
-                }))
-              "
+              :items="availableStays.map((stay) => ({
+                label: `${stay.apartment.name} · ${t('common.departure')} ${stay.checkOutOn}`,
+                value: stay.id,
+              }))"
               class="w-full"
               :disabled="!canChangeContext"
               @update:model-value="form.stayId = $event || null"
             >
               <template #content-bottom>
                 <div class="border-t border-[var(--color-line)] p-2">
-                  <UButton
-                    type="button"
-                    color="neutral"
-                    variant="ghost"
-                    class="w-full justify-center"
-                    @click.stop="showAllStays = true"
-                  >
-                    {{ t("common.showAll") }}
+                  <UButton type="button" color="neutral" variant="ghost" class="w-full justify-center" @click.stop="showAllStays = true">
+                    {{ t('common.showAll') }}
                   </UButton>
                 </div>
               </template>
-            </USelect></UFormField>
-          <UFormField name="apartmentId" :label="t('work.apartment')"
-            ><ApartmentSelect
-              :model-value="form.apartmentId"
-              :apartments="apartments"
-              :disabled="linked || !canChangeContext"
-              @update:model-value="chooseApartment($event)"
-          /></UFormField>
-          <UFormField name="scheduledOn" :label="t('common.cleaningDate')" required
-            ><DateInput
-              v-model="form.scheduledOn"
-              :disabled="!canChangeContext"
-          /></UFormField>
-        </div>
-        <UFormField name="cleanerIds" :label="t('work.assignee')"
-          ><GroupedUserMultiSelect
-            v-model="form.cleanerIds"
-            v-model:open="cleanerSelectOpen"
-            :members="team"
-            :groups="cleanerGroups"
-            :disabled="!canChangeContext"
-            :search-placeholder="t('common.searchAssignee')"
-          /></UFormField>
-        <UFormField v-if="needsCashAssignee" name="cashAssigneeId" :label="t('cash.responsible')" required>
-          <USelect :model-value="form.cashAssigneeId ?? undefined" :items="cashAssigneeOptions" class="w-full" @update:model-value="form.cashAssigneeId = $event || null" />
-          <template #hint><span class="tabular-nums">{{ formatMoney(selectedStay?.cashAmountEur ?? 0) }}</span></template>
-        </UFormField>
-        <UFormField name="assignmentComment" :label="t('work.assignmentComment')" class="col-span-full w-full">
-          <UTextarea v-model="form.assignmentComment" class="w-full" :maxlength="2000" />
-        </UFormField>
-        <section class="rounded-2xl border border-[var(--color-line)] px-4 py-3">
-          <div class="flex items-center justify-between gap-3">
-            <UCheckbox :model-value="effectiveUrgent" :label="t('work.urgentCleaning')" class="min-h-11 items-center font-medium" @update:model-value="setUrgency(Boolean($event))" />
-            <UButton v-if="form.urgencyOverride !== null" type="button" color="neutral" variant="subtle" size="sm" @click="useAutomaticUrgency">{{ t('work.useAutomatic') }}</UButton>
+            </USelect>
+          </UFormField>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField name="apartmentId" :label="t('work.apartment')" class="min-w-0">
+              <ApartmentSelect
+                :model-value="form.apartmentId"
+                :apartments="apartments"
+                :disabled="linked || !canChangeContext"
+                @update:model-value="chooseApartment($event)"
+              />
+            </UFormField>
+            <UFormField name="scheduledOn" :label="t('common.cleaningDate')" required class="min-w-0">
+              <DateInput v-model="form.scheduledOn" :disabled="!canChangeContext" />
+            </UFormField>
           </div>
-          <p class="text-sm text-[var(--color-muted)]">{{ form.urgencyOverride === null ? t('work.urgencyAutomatic') : t('work.urgencyManual') }}</p>
         </section>
-        <section
-          class="w-full rounded-2xl bg-[var(--color-primary-soft)]py-3 sm:px-4"
-        >
-          <div class="flex min-w-0 items-center gap-2">
-            <div
-              class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-5 text-[var(--color-muted)]"
-            >
-              <p class="whitespace-nowrap">
-                {{ t("work.assignee") }}
-                <span
-                  class="font-semibold tabular-nums text-base text-[var(--color-ink)]"
-                  >{{ formatMoney(form.cleanerPoolEur) }}</span
-                >
-              </p>
-              <p class="whitespace-nowrap">
-                {{ t("common.total") }}
-                <span
-                  class="font-semibold tabular-nums text-base text-[var(--color-ink)]"
-                  >{{ formatMoney(tariffTotal) }}</span
-                >
-              </p>
+
+        <section aria-labelledby="cleaning-team-heading" class="space-y-3 border-t border-[var(--color-line)] pt-3">
+          <h3 id="cleaning-team-heading" class="font-semibold">{{ t('work.assignmentTeam') }}</h3>
+          <UFormField name="cleanerIds" :label="t('work.assignee')">
+            <GroupedUserMultiSelect
+              v-model="form.cleanerIds"
+              v-model:open="cleanerSelectOpen"
+              :members="team"
+              :groups="cleanerGroups"
+              :disabled="!canChangeContext"
+              :search-placeholder="t('common.searchAssignee')"
+            />
+          </UFormField>
+          <UFormField v-if="needsCashAssignee" name="cashAssigneeId" :label="t('cash.responsible')" required>
+            <USelect :model-value="form.cashAssigneeId ?? undefined" :items="cashAssigneeOptions" class="w-full" @update:model-value="form.cashAssigneeId = $event || null" />
+            <template #hint><span class="tabular-nums">{{ formatMoney(selectedStay?.cashAmountEur ?? 0) }}</span></template>
+          </UFormField>
+          <UFormField name="assignmentComment" :label="t('work.assignmentComment')" class="w-full">
+            <UTextarea v-model="form.assignmentComment" class="w-full" :maxlength="2000" />
+          </UFormField>
+          <div class="rounded-xl bg-[var(--color-surface-muted)] px-3 pb-2.5 pt-1">
+            <div class="flex flex-wrap items-center justify-between gap-x-3">
+              <UCheckbox :model-value="effectiveUrgent" :label="t('work.urgentCleaning')" class="min-h-11 items-center font-medium" @update:model-value="setUrgency(Boolean($event))" />
+              <UButton v-if="form.urgencyOverride !== null" type="button" color="neutral" variant="ghost" size="sm" @click="useAutomaticUrgency">
+                {{ t('work.useAutomatic') }}
+              </UButton>
             </div>
+            <p class="text-sm text-[var(--color-muted)]">{{ form.urgencyOverride === null ? t('work.urgencyAutomatic') : t('work.urgencyManual') }}</p>
+          </div>
+        </section>
+
+        <section aria-labelledby="cleaning-tariff-heading" class="space-y-2 rounded-xl bg-[var(--color-primary-soft)] p-3">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h3 id="cleaning-tariff-heading" class="font-semibold">{{ t('common.tariff') }}</h3>
+            <output :aria-label="t('common.total')" class="text-xl font-semibold tabular-nums">
+              {{ formatMoney(tariffTotal) }}
+            </output>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-x-2">
+            <p class="text-sm text-[var(--color-muted)]">
+              {{ t('work.assignee') }}
+              <span class="font-semibold tabular-nums text-[var(--color-ink)]">{{ formatMoney(form.cleanerPoolEur) }}</span>
+            </p>
             <UButton
               type="button"
               color="neutral"
               variant="ghost"
               size="sm"
-              class="min-h-11 shrink-0 px-1.5 text-[11px] active:scale-[0.96] transition-transform"
-              :icon="
-                tariffOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'
-              "
+              :icon="tariffOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :aria-expanded="tariffOpen"
+              aria-controls="cleaning-tariff-details"
               @click="tariffOpen = !tariffOpen"
-              >{{ tariffOpen ? t("common.hide") : t("common.show") }}</UButton
             >
+              {{ tariffOpen ? t('common.hide') : t('common.show') }}
+            </UButton>
           </div>
-          <div v-if="tariffOpen" class="cleaning-tariff-fields">
-            <UFormField name="cleanerPoolEur" :label="t('reports.cleaning')"
-              ><MoneyInput
-                v-model="form.cleanerPoolEur"
-                :empty-value="0"
-                /></UFormField
-            ><UFormField name="laundryEur" :label="t('common.laundry')"
-              ><MoneyInput
-                v-model="form.laundryEur"
-                :empty-value="0"
-                /></UFormField
-            ><UFormField name="serviceEur" :label="t('common.service')"
-              ><MoneyInput v-model="form.serviceEur" :empty-value="0"
-            /></UFormField>
+          <div id="cleaning-tariff-details" :hidden="!tariffOpen" class="space-y-3">
+            <div v-if="tariffOpen" class="cleaning-tariff-fields">
+              <UFormField name="cleanerPoolEur" :label="t('reports.cleaning')">
+                <MoneyInput v-model="form.cleanerPoolEur" :empty-value="0" />
+              </UFormField>
+              <UFormField name="laundryEur" :label="t('common.laundry')">
+                <MoneyInput v-model="form.laundryEur" :empty-value="0" />
+              </UFormField>
+              <UFormField name="serviceEur" :label="t('common.service')">
+                <MoneyInput v-model="form.serviceEur" :empty-value="0" />
+              </UFormField>
+            </div>
+            <UFormField v-if="tariffOpen && tariffChanged" name="reason" :label="t('common.adjustment')" class="w-full">
+              <UTextarea v-model="form.reason" class="w-full" />
+            </UFormField>
           </div>
         </section>
-        <UFormField
-          v-if="tariffOpen && tariffChanged"
-          name="reason"
-          :label="t('common.adjustment')"
-          ><UTextarea v-model="form.reason"
-        /></UFormField>
-        <section>
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p class="font-semibold">{{ t("common.checklist") }}</p>
-              <p class="text-sm text-[var(--color-muted)]">
-                {{ t("common.checklistHint") }}
-              </p>
-            </div>
-            <div class="flex items-center gap-1">
-              <UButton
-                type="button"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                icon="i-lucide-plus"
-                :disabled="!canChangeContext"
-                @click="addChecklistItem"
-                >{{ t("common.add") }}</UButton
-              ><UButton
-                v-if="checklistChanged"
-                type="button"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                icon="i-lucide-rotate-ccw"
-                :disabled="!canChangeContext || !form.apartmentId"
-                @click="restoreChecklistTemplate"
-                >{{ t("common.reset") }}</UButton
-              >
-            </div>
-          </div>
-          <div class="space-y-2">
-            <template v-for="(item, index) in form.checklist" :key="index">
-              <h3 v-if="item.group && item.group !== form.checklist[index - 1]?.group" class="border-t border-[var(--color-line)] pt-2 text-sm font-semibold">
-                {{ item.group }}
-              </h3>
-              <div class="flex items-center gap-2">
-                <UFormField :name="`checklist.${index}.label`" class="min-w-0 flex-1">
-                  <UInput
-                    v-model="item.label"
-                    class="w-full"
-                    :disabled="!canChangeContext"
-                    :placeholder="t('common.action')"
-                  />
-                </UFormField>
-                <UButton
-                  type="button"
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-lucide-x"
-                  :disabled="!canChangeContext"
-                  :aria-label="t('common.removeItem')"
-                  @click="form.checklist.splice(index, 1)"
-                />
-              </div>
-            </template>
-          </div>
-        </section>
+
+        <WorkChecklistField
+          :model-value="form.checklist"
+          :description="t('common.checklistHint')"
+          :disabled="!canChangeContext || pending"
+          @update:model-value="customizeChecklist"
+        >
+          <template #actions>
+            <UButton
+              v-if="checklistChanged"
+              type="button"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-rotate-ccw"
+              class="min-h-11"
+              :disabled="!canChangeContext || !form.apartmentId || pending"
+              @click="restoreChecklistTemplate"
+            >
+              {{ t('checklists.restore') }}
+            </UButton>
+          </template>
+        </WorkChecklistField>
         <UAlert
           v-if="editingCleaning?.status === 'in_progress'"
           color="warning"

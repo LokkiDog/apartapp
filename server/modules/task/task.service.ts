@@ -8,6 +8,7 @@ import { administratorsForOrganization, notifyUsers } from '../../infrastructure
 import { createFinancialEntry } from '../finance/finance.service'
 import { deleteWorkRecord } from '../work/work-record.service'
 import { canBeWorkAssignee, canChangeTaskApartment } from '../work/work-policy'
+import { groupedChecklistChanged } from '../cleaning/checklist-template'
 import { serializeApartment } from '../apartment/apartment-view'
 import { publishTaskChange } from './task-events'
 
@@ -96,7 +97,7 @@ export async function completeTask(actor: Actor, taskId: string, input: unknown)
   if (!['open', 'in_progress'].includes(task.status)) throw createError({ statusCode: 409, statusMessage: 'Задачу нельзя завершить в текущем статусе' })
   if (!actor.roles.includes('administrator') && task.assigneeId !== actor.id) throw createError({ statusCode: 403, statusMessage: 'Задача не назначена вам' })
   const completeChecklist = task.checklist.every(required => data.checklist.some(item => item.label === required.label && item.checked))
-  if (!completeChecklist || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
+  if (!completeChecklist || groupedChecklistChanged(data.checklist, task.checklist) || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
   const ownerCostEur = data.ownerCostEur ?? task.ownerCostEur
   const [updated] = await db.update(tasks).set({ status: 'resolved', checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), ownerCostEur, updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning()
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'task.resolved', entityType: 'task', entityId: taskId })
@@ -119,7 +120,7 @@ export async function closeTask(actor: Actor, taskId: string, input: unknown) {
   if (task.category === 'cash') throw createError({ statusCode: 409, statusMessage: 'Для наличных используйте действие «Наличные получены»' })
   if (task.status !== 'resolved') throw createError({ statusCode: 409, statusMessage: 'Закрыть можно только решенную задачу' })
   const completeChecklist = task.checklist.every(required => data.checklist.some(item => item.label === required.label && item.checked))
-  if (!completeChecklist || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
+  if (!completeChecklist || groupedChecklistChanged(data.checklist, task.checklist) || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
   const ownerCostEur = data.ownerCostEur ?? task.ownerCostEur
   const updated = await db.transaction(async tx => {
     const [completed] = await tx.update(tasks).set({ status: 'completed', checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), ownerCostEur, completedAt: new Date(), updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning()
@@ -151,6 +152,9 @@ export async function saveTaskProgress(actor: Actor, taskId: string, input: unkn
   if (!task) throw createError({ statusCode: 404, statusMessage: 'Задача не найдена' })
   if (['completed', 'canceled'].includes(task.status) || (task.status === 'resolved' && !actor.roles.includes('administrator'))) throw createError({ statusCode: 409, statusMessage: 'Решенную, закрытую или отмененную задачу нельзя изменить' })
   if (!actor.roles.includes('administrator') && task.assigneeId !== actor.id) throw createError({ statusCode: 403, statusMessage: 'Задача не назначена вам' })
+  if (groupedChecklistChanged(data.checklist, task.checklist)) {
+    throw createError({ statusCode: 409, statusMessage: 'Чек-лист задачи изменился. Откройте её заново' })
+  }
   const [updated] = await db.update(tasks).set({ checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), ...(data.ownerCostEur === undefined ? {} : { ownerCostEur: data.ownerCostEur }), updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning()
   await syncTaskProblem(actor, task, data)
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'task.progress_saved', entityType: 'task', entityId: taskId })
@@ -160,7 +164,7 @@ export async function saveTaskProgress(actor: Actor, taskId: string, input: unkn
 
 export async function updateTask(actor: Actor, taskId: string, input: unknown) {
   requireRole(actor, 'administrator')
-  const data = taskUpdateSchema.parse(input)
+  const { expectedChecklist, ...data } = taskUpdateSchema.parse(input)
   const task = await db.query.tasks.findFirst({ where: and(eq(tasks.id, taskId), eq(tasks.organizationId, actor.organizationId)), with: { apartment: true } })
   if (!task) throw createError({ statusCode: 404, statusMessage: 'Задача не найдена' })
   if (['completed', 'canceled'].includes(task.status)) throw createError({ statusCode: 409, statusMessage: 'Закрытую или отмененную задачу нельзя изменить' })
@@ -178,8 +182,12 @@ export async function updateTask(actor: Actor, taskId: string, input: unknown) {
     const assignee = await db.query.users.findFirst({ where: and(eq(users.id, data.assigneeId), eq(users.organizationId, actor.organizationId), eq(users.status, 'active'), eq(users.isSuperuser, false)) })
     if (!assignee || !canBeWorkAssignee(assignee.roles)) throw createError({ statusCode: 400, statusMessage: 'Исполнитель должен быть активным исполнителем, специалистом или администратором' })
   }
-  const [updated] = await db.update(tasks).set({ ...data, updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning()
-  if (!updated) throw createError({ statusCode: 500, statusMessage: 'Не удалось обновить задачу' })
+  const beforeChecklist = data.checklist && expectedChecklist
+  const [updated] = await db.update(tasks).set({ ...data, updatedAt: new Date() }).where(and(
+    eq(tasks.id, taskId), eq(tasks.organizationId, actor.organizationId), eq(tasks.status, task.status),
+    beforeChecklist ? eq(tasks.checklist, beforeChecklist) : undefined
+  )).returning()
+  if (!updated) throw createError({ statusCode: 409, statusMessage: 'Задача изменилась. Откройте её заново' })
   await publishTaskChange({ actor, taskId, assigneeIds: [task.assigneeId, updated.assigneeId], reason: 'updated' })
   if (data.assigneeId && data.assigneeId !== task.assigneeId) await notifyUsers({ organizationId: actor.organizationId, userIds: [data.assigneeId], type: 'work_assigned', eventKey: 'task_assigned', title: 'Назначена задача', body: updated.title, href: `/tasks/${taskId}` })
   if (data.status === 'canceled' && task.assigneeId) await notifyUsers({ organizationId: actor.organizationId, userIds: [task.assigneeId], type: 'work_canceled', eventKey: 'task_canceled', title: 'Задача отменена', body: updated.title, href: `/tasks/${taskId}` })

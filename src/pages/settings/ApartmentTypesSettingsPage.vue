@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import Decimal from 'decimal.js'
 import type { DropdownMenuItem, FormErrorEvent } from '@nuxt/ui'
-import { ChecklistTemplateList } from '#fsd/entities/apartment'
+import { ChecklistConfigurationField, ChecklistTemplateList } from '#fsd/entities/checklist'
 import { createFormValidator, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
 import { ConfirmActionModal, MoneyInput, PageHeader, EmptyState, DeleteConfirmModal, ResponsiveFormDialog } from '#fsd/shared/ui'
 import { useCurrentUser } from '#fsd/shared/auth'
 import { useI18n } from 'vue-i18n'
-import { apartmentTypeInputSchema, type ChecklistTemplateEntry } from '@contracts/crm'
-import ChecklistEditor from './ui/ChecklistEditor.vue'
+import { apartmentTypeInputSchema, type ChecklistConfiguration, type ChecklistTemplateEntry } from '@contracts/crm'
 
 const currentUser = useCurrentUser()
 const { t } = useI18n()
@@ -15,21 +14,21 @@ const { formatMoney } = useMoneyFormat()
 if (!currentUser.value?.roles.includes('administrator')) await navigateTo('/')
 type Consumable = { id: string; name: string; category: string; unit: string }
 type AutoWriteOff = { consumableId: string; quantity: number }
-type ApartmentType = { id: string; name: string; ownerTotalEur: number; cleanerPoolEur: number; laundryEur: number; serviceEur: number; defaultLinenGuestCount: number; defaultChecklist: ChecklistTemplateEntry[]; autoWriteOffs: AutoWriteOff[] }
+type ApartmentType = { id: string; name: string; ownerTotalEur: number; cleanerPoolEur: number; laundryEur: number; serviceEur: number; defaultLinenGuestCount: number; defaultChecklist: ChecklistTemplateEntry[]; checklistConfiguration?: ChecklistConfiguration | null; autoWriteOffs: AutoWriteOff[] }
 const { data: types, refresh, status } = await useAsyncData('settings-apartment-types', () => currentUser.value ? $fetch<ApartmentType[]>('/api/apartment-types') : Promise.resolve([]), { server: false, default: () => [], watch: [currentUser] })
 const { data: consumables } = await useAsyncData('settings-auto-write-off-consumables', () => currentUser.value ? $fetch<Consumable[]>('/api/consumables') : Promise.resolve([]), { server: false, default: () => [], watch: [currentUser] })
 const open = ref(false); const pending = ref(false); const error = ref('')
 const deleteOpen = ref(false); const deletePending = ref(false); const typeToDelete = ref<ApartmentType | null>(null)
 const typeToEdit = ref<ApartmentType | null>(null)
-const form = reactive({ name: '', defaultLinenGuestCount: 2, cleanerPoolEur: 0 as number | null, laundryEur: 0 as number | null, serviceEur: 0 as number | null, defaultChecklist: [] as ChecklistTemplateEntry[], autoWriteOffs: [] as AutoWriteOff[] })
+const form = reactive({ name: '', defaultLinenGuestCount: 2, cleanerPoolEur: 0 as number | null, laundryEur: 0 as number | null, serviceEur: 0 as number | null, checklistConfiguration: { entries: [], templateIds: [] } as ChecklistConfiguration, autoWriteOffs: [] as AutoWriteOff[] })
 const discardOpen = ref(false)
 let initialEditForm = ''
 const validation = useSubmitFormValidation()
 const validate = createFormValidator(apartmentTypeInputSchema, t)
-const checklistEditor = ref<InstanceType<typeof ChecklistEditor>>()
+const checklistEditor = ref<InstanceType<typeof ChecklistConfigurationField>>()
 const totalEur = computed(() => Number(new Decimal(form.cleanerPoolEur ?? 0).plus(form.laundryEur ?? 0).plus(form.serviceEur ?? 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)))
 const checklistTemplate = computed(() => [t('common.checklistLinen'), t('common.checklistBathroom'), t('common.checklistSupplies')])
-function resetForm() { Object.assign(form, { name: '', defaultLinenGuestCount: 2, cleanerPoolEur: 0, laundryEur: 0, serviceEur: 0, defaultChecklist: [...checklistTemplate.value], autoWriteOffs: [] }) }
+function resetForm() { Object.assign(form, { name: '', defaultLinenGuestCount: 2, cleanerPoolEur: 0, laundryEur: 0, serviceEur: 0, checklistConfiguration: { entries: [...checklistTemplate.value], templateIds: [] }, autoWriteOffs: [] }) }
 function openCreate() { typeToEdit.value = null; resetForm(); validation.reset(); error.value = ''; open.value = true }
 function openEdit(type: ApartmentType) {
   typeToEdit.value = type
@@ -39,9 +38,11 @@ function openEdit(type: ApartmentType) {
     cleanerPoolEur: type.cleanerPoolEur,
     laundryEur: type.laundryEur,
     serviceEur: type.serviceEur,
-    defaultChecklist: (type.defaultChecklist ?? checklistTemplate.value).map(entry =>
-      typeof entry === 'string' ? entry : { name: entry.name, items: [...entry.items] }
-    ),
+    checklistConfiguration: {
+      entries: (type.checklistConfiguration?.entries ?? type.defaultChecklist ?? checklistTemplate.value)
+        .map(entry => typeof entry === 'string' ? entry : { name: entry.name, items: [...entry.items] }),
+      templateIds: [...(type.checklistConfiguration?.templateIds ?? [])]
+    },
     autoWriteOffs: (type.autoWriteOffs ?? []).map(rule => ({ ...rule, quantity: Number(rule.quantity) }))
   })
   initialEditForm = JSON.stringify(form)
@@ -113,15 +114,52 @@ async function removeType() { if (!typeToDelete.value) return; deletePending.val
     </div>
     <EmptyState v-else icon="i-lucide-coins" :title="t('apartmentTypes.emptyTitle')" :description="t('apartmentTypes.emptyDescription')" />
 
-    <ResponsiveFormDialog :open="open" :title="typeToEdit ? t('apartmentTypes.edit') : t('apartmentTypes.new')" :modal="true" :overlay="true" @update:open="isOpen => !isOpen && requestClose()">
+    <ResponsiveFormDialog confirm-outside-close :outside-close-blocked="pending" :on-confirm-outside-close="discardChanges" :open="open" :title="typeToEdit ? t('apartmentTypes.edit') : t('apartmentTypes.new')" :modal="true" :overlay="true" @update:open="isOpen => !isOpen && requestClose()">
       <template #body>
         <UForm :key="validation.formKey.value" id="apartment-type-form" :state="form" :validate="validate" :validate-on="validation.validateOn.value" novalidate class="form-grid" @error="onFormError" @submit="save">
-          <UFormField name="name" :label="t('apartmentTypes.name')"><UInput v-model="form.name" placeholder="Studio" /></UFormField>
-          <UFormField name="defaultLinenGuestCount" :label="t('apartmentTypes.defaultLinenGuests')" :description="t('apartmentTypes.defaultLinenGuestsHint')"><UInput v-model.number="form.defaultLinenGuestCount" type="number" min="1" max="50" class="w-full tabular-nums" /></UFormField>
-          <div class="rounded-xl bg-[var(--color-primary-soft)] px-4 py-3"><p class="text-sm text-[var(--color-muted)]">{{ t('apartmentTypes.total') }}</p><p class="mt-1 text-xl font-semibold tabular-nums text-[var(--color-ink)]">{{ formatMoney(totalEur) }}</p></div>
-          <div class="grid grid-cols-3 gap-4"><UFormField name="cleanerPoolEur" :label="t('apartmentTypes.cleaning')"><MoneyInput v-model="form.cleanerPoolEur" :empty-value="0" /></UFormField><UFormField name="laundryEur" :label="t('apartmentTypes.laundry')"><MoneyInput v-model="form.laundryEur" :empty-value="0" /></UFormField><UFormField name="serviceEur" :label="t('apartmentTypes.service')"><MoneyInput v-model="form.serviceEur" :empty-value="0" /></UFormField></div>
-          <ChecklistEditor ref="checklistEditor" v-model="form.defaultChecklist" :disabled="pending" />
-          <p class="text-sm text-[var(--color-muted)]">{{ t('apartmentTypes.checklistNote') }}</p>
+          <UFormField name="name" :label="t('apartmentTypes.name')">
+            <UInput v-model="form.name" class="w-full" placeholder="Studio" />
+          </UFormField>
+
+          <UFormField
+            name="defaultLinenGuestCount"
+            orientation="horizontal"
+            :label="t('apartmentTypes.defaultLinenGuests')"
+            :description="t('apartmentTypes.defaultLinenGuestsHint')"
+            :ui="{ root: 'items-start gap-3 border-t border-[var(--color-line)] pt-3', wrapper: 'min-w-0 flex-1', container: 'w-24 shrink-0' }"
+          >
+            <UInput v-model.number="form.defaultLinenGuestCount" type="number" min="1" max="50" class="w-full tabular-nums" />
+          </UFormField>
+
+          <section aria-labelledby="apartment-type-tariff" class="space-y-2 rounded-xl bg-[var(--color-primary-soft)] p-3">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h3 id="apartment-type-tariff" class="font-semibold">{{ t('common.tariff') }}</h3>
+              <output :aria-label="t('apartmentTypes.total')" class="text-xl font-semibold tabular-nums">
+                {{ formatMoney(totalEur) }}
+              </output>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <UFormField name="cleanerPoolEur" :label="t('apartmentTypes.cleaning')" class="min-w-0">
+                <MoneyInput v-model="form.cleanerPoolEur" :empty-value="0" />
+              </UFormField>
+              <UFormField name="laundryEur" :label="t('apartmentTypes.laundry')" class="min-w-0">
+                <MoneyInput v-model="form.laundryEur" :empty-value="0" />
+              </UFormField>
+              <UFormField name="serviceEur" :label="t('apartmentTypes.service')" class="min-w-0">
+                <MoneyInput v-model="form.serviceEur" :empty-value="0" />
+              </UFormField>
+            </div>
+          </section>
+
+          <section aria-labelledby="apartment-type-checklist" class="space-y-3 border-t border-[var(--color-line)] pt-3">
+            <h3 id="apartment-type-checklist" class="flex items-center gap-2 font-semibold">
+              <UIcon name="i-lucide-list-checks" class="size-5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
+              {{ t('apartmentTypes.checklist') }}
+            </h3>
+            <ChecklistConfigurationField ref="checklistEditor" v-model="form.checklistConfiguration" :disabled="pending" />
+            <p class="border-t border-[var(--color-line)] pt-2 text-sm text-[var(--color-muted)]">{{ t('apartmentTypes.checklistNote') }}</p>
+          </section>
+
           <section class="border-t border-[var(--color-line)] pt-4"><div class="mb-2"><p class="font-semibold">{{ t('apartmentTypes.autoWriteOff') }}</p><p class="text-sm text-[var(--color-muted)]">{{ t('apartmentTypes.autoWriteOffHint') }}</p></div><div v-if="consumables?.length" class="divide-y divide-[var(--color-line)] rounded-xl border border-[var(--color-line)]"><div v-for="item in consumables" :key="item.id" class="flex min-h-14 items-center gap-3 px-3 py-2"><UCheckbox :model-value="Boolean(writeOffRule(item.id))" :label="item.name" class="min-w-0 flex-1" @update:model-value="setWriteOffEnabled(item.id, Boolean($event))" /><UFormField v-if="writeOffRule(item.id)" :name="`autoWriteOffs.${writeOffRuleIndex(item.id)}.quantity`" class="w-28"><UInput v-model.number="writeOffRule(item.id)!.quantity" type="number" min=".001" step=".001" class="w-full" :aria-label="`${item.name}: ${t('common.quantityPerCleaning')}`"><template #trailing>{{ item.unit }}</template></UInput></UFormField></div></div><p v-else class="text-sm text-[var(--color-muted)]">{{ t('apartmentTypes.autoWriteOffNoConsumables') }}</p></section>
           <UAlert v-if="error && !deleteOpen" color="error" variant="soft" :description="error" />
         </UForm>

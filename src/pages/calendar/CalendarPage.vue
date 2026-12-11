@@ -807,7 +807,7 @@ async function saveStay() {
 
     <LazyStayDetailsSlideover v-if="detailsOpen" v-model:open="detailsOpen" :stay="selectedStay" :can-edit="canEditStays" :can-delete="Boolean(selectedStay && canDeleteBooking(selectedStay))" :can-manage-cleaning="Boolean(user?.roles.includes('administrator'))" :show-service-prices="showFinancialDetails" @update:open="closeStayLink" @edit="openEdit" @delete="openDelete" @saved="refreshStayDetails" />
 
-    <ResponsiveFormDialog v-model:open="open" :title="editingStay ? t('calendar.editBooking') : t('calendar.newStay')" :modal="true" :overlay="true" :dismissible="!pending && !guestDialog">
+    <ResponsiveFormDialog confirm-outside-close v-model:open="open" :title="editingStay ? t('calendar.editBooking') : t('calendar.newStay')" :modal="true" :overlay="true" :dismissible="!pending && !guestDialog">
       <template #body>
         <UForm :key="validation.formKey.value" id="stay-form" :state="form" :validate="validate" :validate-on="validation.validateOn.value" novalidate class="form-grid stay-form-grid" @error="validation.onError" @submit="saveStay">
           <UFormField name="apartmentId" :label="t('calendar.apartment')">
@@ -832,7 +832,7 @@ async function saveStay() {
           </div>
           <UButton v-else type="button" color="neutral" variant="outline" icon="i-lucide-user-plus" class="min-h-11 justify-self-start" :disabled="pending" @click="showManualGuestFields = true">{{ t('guests.enterStayGuest') }}</UButton>
           <UFormField name="guestComment" :label="t(editingStay ? 'calendar.guestComment' : 'calendar.bookingComment')"><UTextarea v-model="form.guestComment" class="w-full" /></UFormField>
-          <div v-if="formServices.length" class="rounded-xl bg-[#f4f8f6] px-0 py-1">
+          <div v-if="formServices.length" class="stay-form-services py-1">
             <p class="font-semibold">{{ t('calendar.extraServices') }}</p>
             <label v-for="service in formServices" :key="service.id" class="mt-1 flex min-h-11 items-center justify-between gap-3 text-sm">
               <span class="flex items-center gap-3">
@@ -861,5 +861,18 @@ async function saveStay() {
 <style scoped>
 .calendar-controls__scope :deep(.property-scope-filter__apartment-field) {
   grid-column: 1 / -1;
+}
+.stay-form-services {
+  position: relative;
+  isolation: isolate;
+}
+.stay-form-services::before {
+  position: absolute;
+  z-index: -1;
+  inset: -0.25rem -0.5rem;
+  border-radius: 0.75rem;
+  background: var(--color-surface-muted);
+  pointer-events: none;
+  content: '';
 }
 </style>

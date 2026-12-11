@@ -240,7 +240,7 @@ function actions(client: PlatformClient): DropdownMenuItem[] {
       </ul>
     </div>
     <ClientHelpDialog v-if="helpClient" :key="helpClient.id" :client="helpClient" @close="helpClient = null" />
-    <ResponsiveFormDialog v-model:open="open" :title="title" :modal="true" :overlay="true">
+    <ResponsiveFormDialog confirm-outside-close :outside-close-blocked="pending" v-model:open="open" :title="title" :modal="true" :overlay="true">
       <template #body>
         <form id="client-form" class="space-y-5" @submit.prevent="save">
           <template v-if="kind !== 'invite'">

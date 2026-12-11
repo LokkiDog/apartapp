@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FormModal } from '#fsd/shared/ui'
 import { publicationInputSchema, publicCopyFields, type PublicationInput } from '@contracts/publication'
 import PublicationTranslationsModal from './PublicationTranslationsModal.vue'
 import PublicationAmenityPicker from './PublicationAmenityPicker.vue'
@@ -62,7 +63,7 @@ async function save() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="t('publication.configure')" :dismissible="!pending" :ui="{ content: 'sm:max-w-3xl' }">
+  <FormModal v-model:open="open" :title="t('publication.configure')" :dismissible="!pending" :ui="{ content: 'sm:max-w-3xl' }">
     <template #body>
       <USkeleton v-if="status === 'pending' || status === 'idle'" class="h-52" />
       <UAlert v-else-if="error" color="error" orientation="horizontal" role="alert" :description="t('publication.loadError')"><template #actions><UButton color="error" variant="ghost" @click="refresh()">{{ t('publication.retry') }}</UButton></template></UAlert>
@@ -100,7 +101,7 @@ async function save() {
         <UButton type="submit" :form="`publication-form-${apartmentId}`" :loading="pending" :disabled="pending || !draft || Boolean(error) || status !== 'success'" class="min-h-11">{{ t('publication.save') }}</UButton>
       </div>
     </template>
-  </UModal>
+  </FormModal>
   <PublicationTranslationsModal v-if="draft" v-model:open="translationsOpen" :apartment-id="apartmentId" :source="draft.translations.ru" :translations="draft.translations" @apply="Object.assign(draft.translations, $event)" />
 </template>
 

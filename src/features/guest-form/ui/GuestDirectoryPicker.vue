@@ -60,7 +60,7 @@ async function linkGuest() {
 </script>
 
 <template>
-  <ResponsiveFormDialog :modal="true" :overlay="true" v-model:open="open" :title="t(title)" :dismissible="!pending">
+  <ResponsiveFormDialog :modal="true" :overlay="true" v-model:open="open" :title="t(title)" :dismissible="!pending" confirm-outside-close>
     <template #body>
       <div class="space-y-3">
         <slot />

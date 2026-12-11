@@ -32,6 +32,7 @@ function renderForm(mode: 'create' | 'edit', enabled: boolean) {
         UForm: { props: ['state'], emits: ['submit'], template: '<form @submit.prevent="$emit(\'submit\', { data: state })"><slot /></form>' },
         UCheckbox: { props: ['modelValue', 'label'], template: '<input type="checkbox" :aria-label="label" :checked="modelValue" />' },
         UAlert: { props: ['description'], template: '<div role="alert">{{ description }}</div>' },
+        ChecklistConfigurationField: true,
         UButton: true, UFormField: true, UIcon: true, UInput: true, USelect: true, UTextarea: true
       }
     }

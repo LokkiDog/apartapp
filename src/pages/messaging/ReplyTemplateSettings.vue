@@ -120,6 +120,7 @@ async function remove() {
     </ul>
 
     <ResponsiveFormDialog
+      confirm-outside-close
       v-model:open="editorOpen"
       :modal="true"
       :overlay="true"

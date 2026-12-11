@@ -47,7 +47,8 @@ const comment = ref('')
 const hasProblem = ref(false)
 const problemDescription = ref('')
 const problemDetails = ref('')
-const ownerCostEur = ref(0)
+const ownerCostEur = ref<number | null>(0)
+const taskCost = computed(() => props.kind === 'task' ? ownerCostEur.value ?? 0 : undefined)
 const problems = ref<CleaningProblemDraft[]>([])
 const photos = ref<File[]>([])
 const photoPreviews = ref<Array<{ file: File; url: string }>>([])
@@ -61,7 +62,7 @@ const validationState = computed(() => ({
   hasProblem: hasProblem.value,
   problemDescription: problemDescription.value,
   problemDetails: problemDetails.value,
-  ownerCostEur: props.kind === 'task' ? ownerCostEur.value : undefined,
+  ownerCostEur: taskCost.value,
   problems: props.kind === 'cleaning' ? problems.value.map(problem => ({ id: problem.id, description: problem.description, details: problem.details })) : [],
   inventoryReports: props.kind === 'cleaning' ? inventoryReports.value.map(item => ({ consumableId: item.consumable.id, usedQuantity: item.usedQuantity, remainingQuantity: item.remainingQuantity })) : undefined
 }))
@@ -111,7 +112,7 @@ function payload(): ProgressPayload {
     hasProblem: hasProblem.value,
     problemDescription: problemDescription.value,
     problemDetails: problemDetails.value,
-    ownerCostEur: props.kind === 'task' ? ownerCostEur.value : undefined,
+    ownerCostEur: taskCost.value,
     problems: props.kind === 'cleaning' ? problems.value.map(problem => ({ id: problem.id, description: problem.description, details: problem.details, photos: problem.photos })) : [],
     inventoryReports: props.kind === 'cleaning' ? inventoryReports.value.map(item => ({ consumableId: item.consumable.id, usedQuantity: Number(item.usedQuantity) || 0, remainingQuantity: Number(item.remainingQuantity) || 0 })) : undefined,
     photos: photos.value
@@ -164,9 +165,9 @@ onBeforeUnmount(() => { clearPhotoPreviews(); clearProblemPhotoPreviews() })
     <section v-if="showChecklist" class="progress-section" :class="{ 'progress-section--attention': finishHint }">
       <div class="progress-section__heading"><div><h2>{{ t('progress.checklist') }}</h2><p>{{ unfinished ? t('progress.remainingItems', { count: unfinished }) : t('progress.allDone') }}</p></div><UIcon :name="unfinished ? 'i-lucide-list-checks' : 'i-lucide-circle-check'" class="size-5" :class="unfinished ? 'text-[var(--color-muted)]' : 'text-[var(--color-success)]'" /></div>
       <p v-if="finishHint" class="mb-3 text-sm font-medium text-amber-800">{{ finishHint }}</p>
-      <div v-if="checklist.length" class="space-y-1">
+      <div v-if="checklist.length" class="rounded-xl bg-[var(--color-surface-muted)] px-3 py-1">
         <template v-for="(item, index) in checklist" :key="index">
-          <h3 v-if="kind === 'cleaning' && item.group && item.group !== checklist[index - 1]?.group" class="mt-2 border-t border-[var(--color-line)] pt-2 text-sm font-semibold">
+          <h3 v-if="item.group && (item.groupStart || item.group !== checklist[index - 1]?.group)" class="mt-2 border-t border-[var(--color-line)] pt-2 text-sm font-semibold">
             {{ item.group }}
           </h3>
           <UFormField :name="`checklist.${index}.checked`" :error="false">

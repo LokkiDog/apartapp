@@ -1,8 +1,8 @@
-import type { ApartmentInput, ChecklistTemplateEntry } from '@contracts/crm'
+import type { ApartmentInput, ChecklistConfiguration, ChecklistTemplateEntry } from '@contracts/crm'
 
 export type ApartmentFormMode = 'create' | 'edit'
 
-export type ApartmentFormState = ApartmentInput
+export type ApartmentFormState = ApartmentInput & { checklistConfiguration: ChecklistConfiguration }
 
 export type ApartmentFormHotel = {
   id: string
@@ -39,6 +39,7 @@ export function createApartmentFormState(initial: Partial<ApartmentFormState> = 
     automaticLinenCollection: false,
     additionalChecklist: [],
     status: 'active',
-    ...initial
+    ...initial,
+    checklistConfiguration: initial.checklistConfiguration ?? { entries: initial.additionalChecklist ?? [], templateIds: [] }
   }
 }

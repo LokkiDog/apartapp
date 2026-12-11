@@ -1,6 +1,7 @@
 export { default as EmptyState } from './EmptyState.vue'
 export { default as GroupedUserMultiSelect } from './GroupedUserMultiSelect.vue'
 export { default as ConfirmActionModal } from './ConfirmActionModal.vue'
+export { default as FormModal } from './FormModal.vue'
 export { default as CopyField } from './CopyField.vue'
 export { default as DeleteConfirmModal } from './DeleteConfirmModal.vue'
 export { default as DateInput } from './DateInput.vue'

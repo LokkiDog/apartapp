@@ -789,6 +789,8 @@ function formattedTime(value: string) {
       </GuestForm>
     </template>
     <ResponsiveFormDialog
+      confirm-outside-close
+      :outside-close-blocked="linkPending"
       :modal="true"
       :overlay="true"
       v-model:open="linkOpen"

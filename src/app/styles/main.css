@@ -3255,14 +3255,6 @@ html[dir="rtl"] .desktop-sidebar__toggle--collapsed :is(svg, .iconify) {
     display: inline-flex;
   }
 }
-.cleaning-context-fields {
-  display: grid;
-  gap: 1rem;
-}
-.cleaning-context-fields--linked {
-  border-bottom: 1px solid var(--color-line);
-  padding-bottom: 1rem;
-}
 .cleaning-tariff-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3322,6 +3314,41 @@ html[dir="rtl"] .desktop-sidebar__toggle--collapsed :is(svg, .iconify) {
   border-top: 1px solid var(--color-line);
   margin-top: 0.25rem;
   padding-top: 0.625rem;
+}
+.date-range-input-popover {
+  width: min(308px, var(--reka-popover-content-available-width, calc(100vw - 24px)));
+  min-width: 0;
+}
+.date-range-input-popover [data-slot="cellTrigger"] {
+  max-width: calc(100% - 0.25rem);
+}
+.date-range-input-popover__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--color-line);
+  padding: 0.625rem 0.25rem 0.25rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+.date-range-input-popover__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+.date-range-input-popover__date time {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.date-range-input-popover__arrow:dir(rtl) {
+  transform: scaleX(-1);
+}
+.date-range-input-popover__actions {
+  display: flex;
+  justify-content: center;
 }
 .form-actions {
   display: flex;

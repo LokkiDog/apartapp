@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { guestNotesSchema, normalizeGuestPhone, type GuestConversation, type GuestDetail, type GuestStay } from '@contracts/guests'
 import { useCurrentUser, useCurrentUserScope } from '#fsd/shared/auth'
-import { PageHeader, ResponsiveFormDialog, StatusBadge } from '#fsd/shared/ui'
+import { FormModal, PageHeader, ResponsiveFormDialog, StatusBadge } from '#fsd/shared/ui'
 import { GuestForm } from '#fsd/features/guest-form'
 import GuestLinkPicker from './GuestLinkPicker.vue'
 
@@ -284,7 +284,7 @@ async function onLinked() {
         </section>
       </div>
 
-      <UModal v-model:open="notesOpen" :title="t('guests.comment')" :dismissible="!notesPending" :close="!notesPending" :ui="{ content: 'max-w-sm' }">
+      <FormModal v-model:open="notesOpen" :title="t('guests.comment')" :dismissible="!notesPending" :close="!notesPending" :ui="{ content: 'max-w-sm' }">
         <template #body>
           <UForm id="guest-notes-form" :schema="guestNotesSchema" :state="notesForm" class="space-y-2" @submit="saveNotes">
             <UFormField name="notes">
@@ -299,7 +299,7 @@ async function onLinked() {
             <UButton type="submit" form="guest-notes-form" class="min-h-11" :loading="notesPending">{{ t('calendar.saveChanges') }}</UButton>
           </div>
         </template>
-      </UModal>
+      </FormModal>
       <GuestForm v-model:open="formOpen" :guest="guest" @saved="refresh()" />
       <ResponsiveFormDialog :modal="true" :overlay="true" v-model:open="pickerOpen" :title="pickerTitle">
         <template #body>

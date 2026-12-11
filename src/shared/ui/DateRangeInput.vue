@@ -48,9 +48,18 @@ const calendarValue = computed<DateRange | null>({
 })
 const calendarPlaceholder = computed<DateValue>(() => props.start ? parseDate(props.start) : today(getLocalTimeZone()))
 const formatter = computed(() => new Intl.DateTimeFormat(calendarLocale.value, { day: '2-digit', month: 'short', year: 'numeric' }))
+const summaryFormatter = computed(() => {
+  const includeYear = props.start && props.end && props.start.slice(0, 4) !== props.end.slice(0, 4)
+  return new Intl.DateTimeFormat(calendarLocale.value, {
+    day: 'numeric',
+    month: 'short',
+    year: includeYear ? 'numeric' : undefined,
+    timeZone: 'UTC'
+  })
+})
 
-function formatValue(value?: string | null) {
-  return value ? formatter.value.format(new Date(`${value}T12:00:00Z`)) : t('common.notSelected')
+function formatValue(value: string, dateFormatter = formatter.value) {
+  return dateFormatter.format(new Date(`${value}T12:00:00Z`))
 }
 
 const displayValue = computed(() => {
@@ -99,16 +108,30 @@ function clear() {
           variant="solid"
           size="md"
           month-controls
-          year-controls
+          :year-controls="false"
           :is-date-disabled="isDateDisabled"
         />
-        <div class="date-range-input-popover__hint">
-          <span><strong>{{ startLabelText }}</strong>{{ formatValue(start) }}</span>
-          <UIcon name="i-lucide-arrow-right" class="size-4 shrink-0" />
-          <span><strong>{{ endLabelText }}</strong>{{ formatValue(end) }}</span>
+        <div class="date-range-input-popover__summary">
+          <span class="date-range-input-popover__date">
+            {{ startLabelText }}
+            <time v-if="start" :datetime="start">{{ formatValue(start, summaryFormatter) }}</time>
+            <template v-else>
+              <span aria-hidden="true">—</span>
+              <span class="sr-only">{{ t('common.notSelected') }}</span>
+            </template>
+          </span>
+          <span class="date-range-input-popover__date">
+            <UIcon name="i-lucide-arrow-right" class="date-range-input-popover__arrow size-4 shrink-0" aria-hidden="true" />
+            {{ endLabelText }}
+            <time v-if="end" :datetime="end">{{ formatValue(end, summaryFormatter) }}</time>
+            <template v-else>
+              <span aria-hidden="true">—</span>
+              <span class="sr-only">{{ t('common.notSelected') }}</span>
+            </template>
+          </span>
         </div>
-        <div v-if="start" class="date-input-popover__actions">
-          <UButton type="button" color="neutral" variant="ghost" size="sm" @click="clear">{{ t('common.clear') }}</UButton>
+        <div v-if="start" class="date-range-input-popover__actions">
+          <UButton type="button" color="neutral" variant="ghost" size="sm" class="min-h-11" @click="clear">{{ t('common.clear') }}</UButton>
         </div>
       </div>
     </template>

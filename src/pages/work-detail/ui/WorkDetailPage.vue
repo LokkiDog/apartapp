@@ -107,7 +107,7 @@ const canProgress = computed(() => Boolean(work.value && (props.kind === 'cleani
   ? !isSpecialist.value && work.value.status === 'in_progress' && (isAdministrator.value || Boolean(currentCleaningAssignment.value?.acceptedAt))
   : (['open', 'in_progress'].includes(work.value.status) && (isAdministrator.value || assignedToCurrent.value)) || (work.value.status === 'resolved' && isAdministrator.value))))
 const canComplete = computed(() => Boolean(props.kind === 'task' && task.value?.status === 'resolved' && isAdministrator.value) || canProgress.value)
-const taskCompleteLabel = computed(() => task.value?.status === 'resolved' ? t('taskReview.close') : t('progress.complete'))
+const taskCompleteLabel = computed(() => task.value?.status === 'resolved' ? t('taskReview.close') : t('taskReview.resolve'))
 const inventoryEditable = computed(() => Boolean(isAdministrator.value && cleaning.value?.status === 'completed'))
 const canManage = computed(() => isAdministrator.value)
 const canUpdateLinen = computed(() => Boolean(cleaning.value && (isAdministrator.value || isSpecialist.value || assignedToCurrent.value)))
@@ -245,7 +245,9 @@ async function saveProgress(payload: ProgressPayload, complete = false) {
         ui: taskToastUi
       })
     }
-    if (complete && !error.value) await router.push(props.kind === 'task' ? taskListHref.value : '/work')
+    if (complete && !error.value && (props.kind === 'cleaning' || closingTask || !isAdministrator.value)) {
+      await router.push(props.kind === 'task' ? taskListHref.value : '/work')
+    }
   } catch (cause: any) {
     error.value = cause?.data?.statusMessage ?? t('common.error')
   } finally { pending.value = false }

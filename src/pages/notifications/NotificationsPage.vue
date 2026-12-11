@@ -306,7 +306,7 @@ watch(notificationState.revision, () => {
         <EmptyState v-else icon="i-lucide-bell" :title="t('notifications.emptyTitle')" :description="t('notifications.emptyDescription')" />
       </template>
     </div>
-    <ResponsiveFormDialog v-model:open="sendOpen" :title="t('notifications.sendTitle')" :modal="true" :overlay="true">
+    <ResponsiveFormDialog confirm-outside-close :outside-close-blocked="sending" v-model:open="sendOpen" :title="t('notifications.sendTitle')" :modal="true" :overlay="true">
       <template #body>
         <form id="notification-send-form" class="form-grid" @submit.prevent="requestSend">
           <UFormField :label="t('notifications.audience')" required>

@@ -2,14 +2,19 @@
 import type { SlideoverProps } from '@nuxt/ui'
 import type { VNode } from 'vue'
 import { computed, onMounted, ref, resolveComponent, watch } from 'vue'
+import FormCloseConfirmation from './FormCloseConfirmation.vue'
 
-withDefaults(defineProps<{
+defineOptions({ inheritAttrs: false })
+const props = withDefaults(defineProps<{
   title: string
   description?: string
   dismissible?: boolean
   modal?: boolean
   overlay?: boolean
   slideoverUi?: SlideoverProps['ui']
+  confirmOutsideClose?: boolean
+  outsideCloseBlocked?: boolean
+  onConfirmOutsideClose?: () => void
 }>(), { dismissible: true, modal: true, overlay: true })
 
 defineSlots<{
@@ -44,25 +49,40 @@ const centeredUi = {
   body: 'min-h-0 overflow-y-auto overscroll-contain',
   footer: 'shrink-0'
 }
+
+function confirmClose() {
+  if (props.onConfirmOutsideClose) props.onConfirmOutsideClose()
+  else open.value = false
+}
 </script>
 
 <template>
-  <component
+  <FormCloseConfirmation
     v-if="ready"
-    :is="dialog"
-    v-model:open="open"
-    :title="title"
-    :description="description"
-    :dismissible="dismissible"
-    :modal="modal"
-    :overlay="overlay"
-    :ui="centered ? centeredUi : slideoverUi"
+    v-slot="{ content }"
+    :open="open"
+    :enabled="confirmOutsideClose ?? false"
+    :blocked="!dismissible || Boolean(outsideCloseBlocked)"
+    @confirm="confirmClose"
   >
-    <template #body="slotProps">
-      <slot name="body" v-bind="slotProps" />
-    </template>
-    <template v-if="$slots.footer" #footer="slotProps">
-      <slot name="footer" v-bind="slotProps" />
-    </template>
-  </component>
+    <component
+      :is="dialog"
+      v-model:open="open"
+      v-bind="$attrs"
+      :title="title"
+      :description="description"
+      :dismissible="dismissible"
+      :modal="modal"
+      :overlay="overlay"
+      :ui="centered ? centeredUi : slideoverUi"
+      :content="content"
+    >
+      <template #body="slotProps">
+        <slot name="body" v-bind="slotProps" />
+      </template>
+      <template v-if="$slots.footer" #footer="slotProps">
+        <slot name="footer" v-bind="slotProps" />
+      </template>
+    </component>
+  </FormCloseConfirmation>
 </template>

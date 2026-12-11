@@ -63,7 +63,7 @@ function chooseExisting() {
 </script>
 
 <template>
-  <ResponsiveFormDialog :modal="true" :overlay="true" v-model:open="open" :title="t(guest ? 'guests.edit' : 'guests.add')" :dismissible="!pending">
+  <ResponsiveFormDialog confirm-outside-close :modal="true" :overlay="true" v-model:open="open" :title="t(guest ? 'guests.edit' : 'guests.add')" :dismissible="!pending">
     <template #body>
       <UForm id="guest-form" :state="form" :schema="guestInputSchema" class="space-y-4" @submit="save">
         <UFormField name="name" :label="t('guests.name')"><UInput v-model="form.name" autocomplete="name" class="w-full" :ui="{ base: 'min-h-11' }" /></UFormField>

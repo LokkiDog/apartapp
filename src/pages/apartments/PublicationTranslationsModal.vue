@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FormModal } from '#fsd/shared/ui'
 import { publicationTranslationLocales, publicCopyFields, publicCopySchema, type PublicCopy, type PublicationInput, type PublicationTargetTranslations } from '@contracts/publication'
 import { useI18n } from 'vue-i18n'
 
@@ -55,7 +56,7 @@ function apply() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="t('services.translations')" :description="t('publication.translationsDescription')" :ui="{ content: 'sm:max-w-3xl' }">
+  <FormModal v-model:open="open" :outside-close-blocked="loading" :title="t('services.translations')" :description="t('publication.translationsDescription')" :ui="{ content: 'sm:max-w-3xl' }">
     <template #body>
       <div class="space-y-4" :aria-busy="loading">
         <USelect v-model="language" :items="languageOptions" :aria-label="t('publication.translationLanguage')" class="min-h-11 w-full" />
@@ -76,5 +77,5 @@ function apply() {
         <UButton type="button" class="min-h-11" :disabled="loading" @click="apply">{{ t('services.applyTranslations') }}</UButton>
       </div>
     </template>
-  </UModal>
+  </FormModal>
 </template>

@@ -104,7 +104,7 @@ async function saveGuests() {
 </script>
 
 <template>
-  <ResponsiveFormDialog v-model:open="isOpen" :title="t('calendarExtra.bookingDetails')">
+  <ResponsiveFormDialog :confirm-outside-close="stay?.source === 'ical' && canEdit" :outside-close-blocked="savingGuests" v-model:open="isOpen" :title="t('calendarExtra.bookingDetails')">
     <template #body>
       <article v-if="stay" class="stay-details">
         <header class="stay-details__header">

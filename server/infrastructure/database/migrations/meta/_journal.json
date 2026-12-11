@@ -547,6 +547,13 @@
       "when": 1795651200003,
       "tag": "0077_ical_booking_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1795651200004,
+      "tag": "0078_checklist_library",
+      "breakpoints": true
     }
   ]
 }

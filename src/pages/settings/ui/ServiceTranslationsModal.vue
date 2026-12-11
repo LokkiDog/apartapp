@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FormModal } from '#fsd/shared/ui'
 import { translationLocales, type NameTranslations } from '#shared/utils/localized-name'
 
 const props = defineProps<{ name: string; translations: NameTranslations }>()
@@ -51,7 +52,7 @@ function apply() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="t('services.translations')" :description="t('services.translationsDescription')">
+  <FormModal v-model:open="open" :outside-close-blocked="loading" :title="t('services.translations')" :description="t('services.translationsDescription')">
     <template #body>
       <div class="space-y-4" :aria-busy="loading">
         <p class="break-words text-sm text-[var(--color-muted)]">{{ name }}</p>
@@ -69,5 +70,5 @@ function apply() {
         <UButton type="button" class="min-h-11" :disabled="loading" @click="apply">{{ t('services.applyTranslations') }}</UButton>
       </div>
     </template>
-  </UModal>
+  </FormModal>
 </template>

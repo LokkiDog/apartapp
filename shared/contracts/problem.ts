@@ -1,3 +1,4 @@
+import { configuredWorkChecklistSchema } from './crm'
 import Decimal from 'decimal.js'
 import { z } from 'zod'
 
@@ -32,7 +33,7 @@ export const problemTaskInputSchema = z.object({
   priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'),
   dueOn: z.iso.date().nullable().optional(),
   ownerCostEur: taskCostSchema.optional().default(0),
-  checklist: z.array(z.object({ label: z.string().trim().min(1).max(200), checked: z.boolean() })).max(200).default([])
+  checklist: configuredWorkChecklistSchema.default([])
 })
 export type ProblemInput = z.infer<typeof problemInputSchema>
 export type ProblemListQuery = z.infer<typeof problemListQuerySchema>

@@ -121,14 +121,14 @@ describe('CRUD form validation', () => {
 
 describe('CRUD form registry', () => {
   const forms = [
-    ['src/features/manage-apartment/ui/ApartmentForm.vue', ['name="hotelId"', 'name="apartmentTypeId"', 'additionalChecklist.${index}', 'apartmentChecklist.inherited']],
+    ['src/features/manage-apartment/ui/ApartmentForm.vue', ['name="hotelId"', 'name="apartmentTypeId"', 'apartmentChecklist.inherited']],
     ['src/pages/hotels/HotelsPage.vue', ['id="hotel-form"', 'name="location"']],
     ['src/pages/calendar/CalendarPage.vue', ['id="stay-form"', 'name="checkInOn"']],
     ['src/features/manage-cleaning/ui/CleaningFormSlideover.vue', ['id="cleaning-form"', 'name="scheduledOn"']],
     ['src/pages/work/WorkPage.vue', ['id="task-form"', 'name="title"']],
     ['src/pages/expenses/ExpensesPage.vue', ['id="expense-form"', 'name="amountEur"']],
     ['src/pages/settings/ServicesSettingsPage.vue', ['id="service-form"', 'name="priceEur"']],
-    ['src/pages/settings/ApartmentTypesSettingsPage.vue', ['id="apartment-type-form"', 'v-model="form.defaultChecklist"']],
+    ['src/pages/settings/ApartmentTypesSettingsPage.vue', ['id="apartment-type-form"']],
     ['src/pages/inventory/InventoryPage.vue', ['id="consumable-form"', 'name="category"']]
   ] as const
 

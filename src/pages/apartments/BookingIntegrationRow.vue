@@ -71,7 +71,7 @@ async function sync() {
       <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-[var(--color-muted)] rtl:rotate-180" />
     </button>
 
-    <ResponsiveFormDialog :open="open" :title="confirmDisconnect ? t('icalImport.disconnectTitle') : 'Booking.com'" :description="apartmentName" :dismissible="!busy" :modal="true" :overlay="true" @update:open="!busy && (open = $event)">
+    <ResponsiveFormDialog :confirm-outside-close="!confirmDisconnect" :open="open" :title="confirmDisconnect ? t('icalImport.disconnectTitle') : 'Booking.com'" :description="apartmentName" :dismissible="!busy" :modal="true" :overlay="true" @update:open="!busy && (open = $event)">
       <template #body>
         <div v-if="confirmDisconnect" class="space-y-3">
           <p class="text-sm text-[var(--color-muted)]">{{ t('icalImport.disconnectDescription') }}</p>

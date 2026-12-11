@@ -1,5 +1,5 @@
 import type { NameTranslations } from '../../../shared/utils/localized-name'
-import type { ChecklistItem, ChecklistTemplateEntry } from '@contracts/crm'
+import type { ChecklistConfiguration, ChecklistItem, ChecklistTemplateEntry } from '@contracts/crm'
 import { currencies, defaultCurrency } from '@contracts/currency'
 import { relations, sql } from 'drizzle-orm'
 import {
@@ -145,6 +145,14 @@ export const hotels = pgTable('hotels', {
   check('hotel_longitude_range', sql`${table.longitude} >= -180 AND ${table.longitude} <= 180`)
 ])
 
+export const checklistTemplates = pgTable('checklist_templates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull().references(() => organizations.id),
+  name: text('name').notNull(),
+  entries: jsonb('entries').$type<ChecklistTemplateEntry[]>().notNull(),
+  ...timestamps
+}, table => [index('checklist_templates_organization_idx').on(table.organizationId)])
+
 export const apartmentTypes = pgTable('apartment_types', {
   id: uuid('id').primaryKey().defaultRandom(),
   organizationId: uuid('organization_id').notNull().references(() => organizations.id),
@@ -155,6 +163,7 @@ export const apartmentTypes = pgTable('apartment_types', {
   serviceEur: numeric('service_eur', { precision: 12, scale: 2, mode: 'number' }).notNull(),
   defaultLinenGuestCount: integer('default_linen_guest_count').notNull().default(2),
   defaultChecklist: jsonb('default_checklist').$type<ChecklistTemplateEntry[]>().notNull().default(sql`'[]'::jsonb`),
+  checklistConfiguration: jsonb('checklist_configuration').$type<ChecklistConfiguration>(),
   ...timestamps
 }, table => [
   check('apartment_type_tariff_nonnegative', sql`${table.ownerTotalEur} >= 0 AND ${table.cleanerPoolEur} >= 0 AND ${table.laundryEur} >= 0 AND ${table.serviceEur} >= 0`),
@@ -176,7 +185,8 @@ export const apartments = pgTable('apartments', {
   checkOutTime: text('check_out_time').notNull(),
   instructions: text('instructions').notNull().default(''),
   automaticLinenCollection: boolean('automatic_linen_collection').notNull().default(false),
-  additionalChecklist: jsonb('additional_checklist').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  additionalChecklist: jsonb('additional_checklist').$type<ChecklistTemplateEntry[]>().notNull().default(sql`'[]'::jsonb`),
+  checklistConfiguration: jsonb('checklist_configuration').$type<ChecklistConfiguration>(),
   status: apartmentStatusEnum('status').notNull().default('active'),
   tariffOverride: jsonb('tariff_override').$type<CleaningTariff | null>(),
   ...timestamps
@@ -337,6 +347,7 @@ export const cleanings = pgTable('cleanings', {
   status: cleaningStatusEnum('status').notNull().default('unassigned'),
   tariffSnapshot: jsonb('tariff_snapshot').$type<CleaningTariff>().notNull(),
   checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
+  checklistCustomized: boolean('checklist_customized'),
   assignmentComment: text('assignment_comment').notNull().default(''),
   comment: text('comment').notNull().default(''),
   hasProblem: boolean('has_problem').notNull().default(false),

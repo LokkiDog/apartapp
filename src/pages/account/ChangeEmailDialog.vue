@@ -77,7 +77,7 @@ async function submit() {
 </script>
 
 <template>
-  <ResponsiveFormDialog v-model:open="open" :title="t('emailChange.title')" :dismissible="!pending">
+  <ResponsiveFormDialog confirm-outside-close v-model:open="open" :title="t('emailChange.title')" :dismissible="!pending">
     <template #body>
       <form id="email-change-form" class="grid gap-3" @submit.prevent="submit">
         <template v-if="destination">

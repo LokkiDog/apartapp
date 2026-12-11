@@ -353,6 +353,8 @@ function hotelMenuItems(hotel: Hotel): DropdownMenuItem[] {
     </EmptyState>
 
     <ResponsiveFormDialog
+      confirm-outside-close
+      :outside-close-blocked="pending"
       v-model:open="open"
       :title="hotelToEdit ? t('hotels.edit') : t('hotels.newTitle')"
       :modal="true"

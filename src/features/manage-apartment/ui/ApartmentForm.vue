@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from '@nuxt/ui'
+import type { FormErrorEvent, FormSubmitEvent } from '@nuxt/ui'
 import { apartmentInputSchema, isApartmentOwnerEligible, type ApartmentInput } from '@contracts/crm'
-import { ChecklistTemplateList } from '#fsd/entities/apartment'
+import { ChecklistConfigurationField, ChecklistTemplateList } from '#fsd/entities/checklist'
 import { useCurrentUser } from '#fsd/shared/auth'
 import { createFormValidator, useSubmitFormValidation } from '#fsd/shared/lib'
 import {
@@ -52,22 +52,18 @@ const canSubmit = computed(() => missingReferences.value.length === 0 && !pendin
 const submitLabel = computed(() => props.mode === 'edit' ? t('common.save') : t('apartments.create'))
 const inheritedChecklist = computed(() => props.apartmentTypes.find(type => type.id === form.apartmentTypeId)?.defaultChecklist ?? [])
 
-function addChecklistItem() {
-  form.additionalChecklist.push('')
-}
+const checklistField = ref<InstanceType<typeof ChecklistConfigurationField>>()
 
-function moveChecklistItem(index: number, direction: -1 | 1) {
-  const next = index + direction
-  if (next < 0 || next >= form.additionalChecklist.length) return
-  const [item] = form.additionalChecklist.splice(index, 1)
-  if (item !== undefined) form.additionalChecklist.splice(next, 0, item)
+function onError(event: FormErrorEvent) {
+  checklistField.value?.revealErrors(event)
+  return validation.onError(event)
 }
 
 async function save(event: FormSubmitEvent<ApartmentInput>) {
   if (!canSubmit.value) return
   pending.value = true
   error.value = ''
-  const { automaticLinenCollection, ...apartment } = event.data
+  const { automaticLinenCollection, additionalChecklist: _effectiveChecklist, ...apartment } = event.data
   const body = canConfigureAutomaticLinenCollection.value ? { ...apartment, automaticLinenCollection } : apartment
   try {
     if (props.mode === 'edit') {
@@ -101,7 +97,7 @@ async function save(event: FormSubmitEvent<ApartmentInput>) {
     :validate-on="validation.validateOn.value"
     novalidate
     class="apartment-form"
-    @error="validation.onError"
+    @error="onError"
     @submit="save"
   >
     <UAlert
@@ -172,29 +168,16 @@ async function save(event: FormSubmitEvent<ApartmentInput>) {
         </div>
       </div>
 
-      <div class="mt-5">
-        <p class="text-sm font-semibold">{{ t('apartmentChecklist.inherited') }}</p>
+      <div class="mt-4 rounded-xl border border-[var(--color-line)] px-3 py-2.5">
+        <h3 class="text-sm font-semibold">{{ t('apartmentChecklist.inherited') }}</h3>
         <ChecklistTemplateList v-if="inheritedChecklist.length" :entries="inheritedChecklist" class="mt-2" />
         <p v-else class="mt-2 text-sm text-[var(--color-muted)]">{{ t('apartmentChecklist.noInherited') }}</p>
       </div>
 
       <div class="mt-5 border-t border-[var(--color-line)] pt-4">
-        <div class="flex items-start justify-between gap-3">
-          <div><p class="text-sm font-semibold">{{ t('apartmentChecklist.additional') }}</p><p class="mt-1 text-sm text-[var(--color-muted)]">{{ t('apartmentChecklist.additionalHint') }}</p></div>
-          <UButton type="button" color="neutral" variant="ghost" size="sm" icon="i-lucide-plus" @click="addChecklistItem">{{ t('common.add') }}</UButton>
-        </div>
-        <div v-if="form.additionalChecklist.length" class="mt-3 space-y-2">
-          <div v-for="(item, index) in form.additionalChecklist" :key="index" class="checklist-edit-row">
-            <span class="grid size-8 shrink-0 place-items-center text-sm tabular-nums text-[var(--color-muted)]">{{ index + 1 }}</span>
-            <UFormField :name="`additionalChecklist.${index}`" class="min-w-0 flex-1"><UInput v-model="form.additionalChecklist[index]" class="w-full" :placeholder="t('common.action')" /></UFormField>
-            <div class="checklist-edit-actions">
-              <UButton type="button" color="neutral" variant="ghost" size="sm" icon="i-lucide-chevron-up" :disabled="index === 0" :aria-label="t('common.action')" @click="moveChecklistItem(index, -1)" />
-              <UButton type="button" color="neutral" variant="ghost" size="sm" icon="i-lucide-chevron-down" :disabled="index === form.additionalChecklist.length - 1" :aria-label="t('common.action')" @click="moveChecklistItem(index, 1)" />
-              <UButton type="button" color="neutral" variant="ghost" size="sm" icon="i-lucide-x" :aria-label="t('common.removeItem')" @click="form.additionalChecklist.splice(index, 1)" />
-            </div>
-          </div>
-        </div>
-        <p v-else class="mt-3 text-sm text-[var(--color-muted)]">{{ t('apartmentChecklist.noAdditional') }}</p>
+        <h3 class="text-sm font-semibold">{{ t('apartmentChecklist.additional') }}</h3>
+        <p class="mb-3 mt-1 text-sm text-[var(--color-muted)]">{{ t('apartmentChecklist.additionalHint') }}</p>
+        <ChecklistConfigurationField ref="checklistField" v-model="form.checklistConfiguration" :disabled="pending" />
       </div>
     </section>
 

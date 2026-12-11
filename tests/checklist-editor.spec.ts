@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import type { ChecklistTemplateEntry } from '../shared/contracts/crm'
-import ChecklistEditor from '../src/pages/settings/ui/ChecklistEditor.vue'
+import ChecklistEditor from '../src/entities/checklist/ui/ChecklistEditor.vue'
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string, values?: { name?: string }) => values?.name ? `${key}: ${values.name}` : key })

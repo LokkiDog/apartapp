@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { WorkChecklistField } from "#fsd/entities/checklist";
+import type { ChecklistItem } from "@contracts/crm";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { LinenStatusControl, type Cleaning } from "#fsd/entities/cleaning";
 import type { Task } from "#fsd/entities/task";
@@ -123,6 +125,7 @@ const cleaningHistoryCursor = ref<string | null | undefined>(undefined);
 const taskHistoryCursor = ref<string | null | undefined>(undefined);
 const cleaningHistoryLoading = ref(false);
 const taskHistoryLoading = ref(false);
+let taskHistoryRequest: AbortController | undefined;
 const allCleanings = computed(() => {
   const items = new Map(cleaningHistoryItems.value.map(item => [item.id, item]));
   for (const item of cleanings.value ?? []) items.set(item.id, item);
@@ -151,17 +154,35 @@ async function loadCleaningHistory() {
 
 async function loadTaskHistory() {
   if (taskHistoryLoading.value || taskHistoryCursor.value === null) return;
+  const request = new AbortController();
+  taskHistoryRequest = request;
   taskHistoryLoading.value = true;
   try {
     const page = await $fetch<PaginatedWorkList<Task>>("/api/tasks", {
       query: { view: "history", limit: 50, ...(taskHistoryCursor.value ? { cursor: taskHistoryCursor.value } : {}) },
+      signal: request.signal,
     });
+    if (request.signal.aborted) return;
     const known = new Set(taskHistoryItems.value.map(item => item.id));
     taskHistoryItems.value.push(...page.items.filter(item => !known.has(item.id)));
     taskHistoryCursor.value = page.nextCursor;
+  } catch (cause) {
+    if (!request.signal.aborted) throw cause;
   } finally {
-    taskHistoryLoading.value = false;
+    if (taskHistoryRequest === request) {
+      taskHistoryRequest = undefined;
+      taskHistoryLoading.value = false;
+    }
   }
+}
+
+async function refreshTaskHistory() {
+  taskHistoryRequest?.abort();
+  taskHistoryRequest = undefined;
+  taskHistoryLoading.value = false;
+  taskHistoryItems.value = [];
+  taskHistoryCursor.value = undefined;
+  if (taskHistoryOpen.value) await loadTaskHistory();
 }
 
 async function toggleCleaningHistory() {
@@ -179,8 +200,13 @@ watch(notificationState.cleaningRevision, () => {
     void refreshCleanings();
   }
 });
-watch(notificationState.taskRevision, () => {
-  if (currentUser.value) void refreshTasks();
+watch(notificationState.taskRevision, async () => {
+  if (!currentUser.value) return;
+  const reason = notificationState.lastTaskChange.value?.reason;
+  await Promise.all([
+    refreshTasks(),
+    reason === "completed" || reason === "deleted" || reason === "updated" ? refreshTaskHistory() : undefined,
+  ]);
 });
 
 const isAdministrator = computed(() =>
@@ -202,7 +228,7 @@ const taskForm = reactive({
   priority: "normal",
   dueOn: "",
   ownerCostEur: 0 as number | null,
-  checklist: [] as Array<{ label: string; checked: boolean }>,
+  checklist: [] as ChecklistItem[],
   category: 'general' as 'general' | 'cash',
   expectedAmountEur: 0 as number | null,
   reportIncluded: true,
@@ -674,7 +700,7 @@ async function cancelTask(id: string) {
       method: "PATCH",
       body: { status: "canceled" },
     });
-    await refreshTasks();
+    await Promise.all([refreshTasks(), refreshTaskHistory()]);
   } catch (cause: any) {
     error.value = cause?.data?.statusMessage ?? t("common.error");
   }
@@ -729,8 +755,13 @@ async function saveTask() {
   error.value = "";
   try {
     const { assigneeId, ...payload } = taskForm;
+    const previousChecklist = editingTask.value?.checklist;
+    const checklist = previousChecklist && JSON.stringify(payload.checklist) === JSON.stringify(previousChecklist)
+      ? undefined : payload.checklist;
     const body = {
       ...payload,
+      checklist,
+      expectedChecklist: checklist !== undefined ? previousChecklist : undefined,
       ownerCostEur: payload.ownerCostEur ?? 0,
       assigneeId: assigneeId === "unassigned" ? null : assigneeId,
       dueOn: taskForm.dueOn || null,
@@ -852,7 +883,7 @@ async function removeWork(problemDisposition?: 'preserve' | 'delete') {
     deleteOpen.value = false;
     workToDelete.value = null;
     if (kind === "cleaning") await refreshCleanings();
-    else await refreshTasks();
+    else await Promise.all([refreshTasks(), refreshTaskHistory()]);
   } catch (cause: any) {
     if (target.kind === 'cleaning' && cause?.statusCode === 409 && cause?.data?.data?.problemCount) { deleteOpen.value = false; cleaningProblemDeleteOpen.value = true; return }
     error.value = cause?.data?.statusMessage ?? t("common.error");
@@ -1970,6 +2001,8 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
     </template>
 
     <ResponsiveFormDialog
+      confirm-outside-close
+      :outside-close-blocked="pending"
       v-model:open="taskOpen"
       :title="editingTask ? t('work.editTask') : t('work.newTask')"
       :modal="true"
@@ -2040,7 +2073,9 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
             ><MoneyInput v-model="taskForm.ownerCostEur" /></UFormField
           ><UFormField name="dueOn" :label="t('workExtra.dueDate')"
             ><DateInput v-model="taskForm.dueOn" /></UFormField
-          ><UFormField name="checklist" :label="t('progress.checklist')" class="w-full"
+          >
+          <WorkChecklistField v-if="taskForm.category === 'general'" v-model="taskForm.checklist" :disabled="pending" />
+          <UFormField v-else name="checklist" :label="t('progress.checklist')" class="w-full border-t border-[var(--color-line)] pt-3"
             ><div class="space-y-2"><div v-for="(item, index) in taskForm.checklist" :key="index" class="flex gap-2"><UInput v-model="item.label" class="min-w-0 flex-1" /><UButton type="button" color="error" variant="ghost" icon="i-lucide-trash-2" class="min-h-11 min-w-11" @click="taskForm.checklist.splice(index, 1)" /></div><UButton type="button" color="neutral" variant="soft" @click="taskForm.checklist.push({ label: '', checked: false })">Добавить пункт</UButton></div></UFormField
           ><UAlert
             v-if="error"
@@ -2076,7 +2111,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
       @submit="saveCleaning"
     />
 
-    <ResponsiveFormDialog v-model:open="stockOpen" :title="t('work.stockTitle')"
+    <ResponsiveFormDialog confirm-outside-close :outside-close-blocked="pending" v-model:open="stockOpen" :title="t('work.stockTitle')"
       :modal="true"
       :overlay="true"
       ><template #body

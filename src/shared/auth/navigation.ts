@@ -82,6 +82,7 @@ export function getCrmNavigation(user: NavigationUser | null | undefined, t: (ke
       label: t('nav.apartmentTypes'),
       icon: 'i-lucide-coins',
     },
+    { to: '/settings/checklists', label: t('checklists.title'), icon: 'i-lucide-list-checks' },
     {
       to: '/settings/services',
       label: t('nav.services'),

@@ -1,11 +1,12 @@
-import type { ChecklistTemplateEntry } from '@contracts/crm'
+import type { ChecklistConfiguration, ChecklistTemplateEntry } from '@contracts/crm'
 
 export interface Apartment {
   id: string
   name: string
   building: string
   locationDetails: string
-  additionalChecklist: string[]
+  additionalChecklist: ChecklistTemplateEntry[]
+  checklistConfiguration?: ChecklistConfiguration | null
   automaticLinenCollection: boolean
   status: string
   hotel: { id: string; name: string }

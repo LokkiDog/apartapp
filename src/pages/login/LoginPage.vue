@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FormModal } from '#fsd/shared/ui'
 const { public: { brand } } = useRuntimeConfig()
 import type { RegistrationSettings } from '@contracts/platform'
 import { usePasskeys } from '#fsd/shared/lib'
@@ -74,7 +75,7 @@ async function resetPassword() { resetPending.value = true; resetNotice.value = 
       <UButton v-if="registration?.registrationMode === 'self_service'" to="/register" variant="link" class="mt-4 min-h-11 cursor-pointer">Регистрация</UButton>
       <p class="auth-card__access">{{ t('auth.accessNote') }}</p>
     </div>
-    <UModal v-model:open="resetOpen" :title="t('auth.resetTitle')" :description="t('auth.resetDescription')">
+    <FormModal v-model:open="resetOpen" :outside-close-blocked="resetPending" :title="t('auth.resetTitle')" :description="t('auth.resetDescription')">
       <template #body>
         <form id="password-reset-form" class="form-grid" @submit.prevent="resetPassword">
           <UFormField :label="t('auth.email')"><UInput v-model="resetEmail" type="email" autocomplete="email" class="w-full" required /></UFormField>
@@ -87,6 +88,6 @@ async function resetPassword() { resetPending.value = true; resetNotice.value = 
           <UButton type="submit" form="password-reset-form" :loading="resetPending">{{ t('auth.sendLink') }}</UButton>
         </div>
       </template>
-    </UModal>
+    </FormModal>
   </div>
 </template>

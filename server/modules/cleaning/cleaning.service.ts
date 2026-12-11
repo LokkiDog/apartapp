@@ -13,6 +13,7 @@ import { canBeCleaningAssignee, cleaningTariffHasChanged } from '../work/work-po
 import { applyCleaningInventoryReports, saveCleaningInventoryDrafts } from '../inventory/inventory.service'
 import { calculateCleaningUrgency } from './cleaning-urgency'
 import { buildCleaningChecklist, checklistMatchesTemplate, groupedChecklistChanged, sofiaToday } from './checklist-template'
+import { lockChecklistConfiguration } from '../checklist/checklist-configuration'
 import { requireAcceptedCleaningAssignment } from './cleaning-acceptance'
 import { cleaningProblemSummary, resolveCleaningProblems, syncCleaningProblems } from './cleaning-problem'
 import { cleaningEventSnapshot, publishCleaningChange, publishCleaningChangeForId } from './cleaning-events'
@@ -38,9 +39,18 @@ export async function createCleaning(actor: Actor, input: unknown) {
   if (assignees.length !== data.cleanerIds.length || assignees.some(user => !canBeCleaningAssignee(user.roles))) throw createError({ statusCode: 400, statusMessage: 'Исполнитель должен быть активной уборщицей или администратором' })
   const status = data.cleanerIds.length ? 'assigned' : 'unassigned'
   const isUrgent = data.urgencyOverride ?? await calculateCleaningUrgency(actor.organizationId, data.apartmentId, data.scheduledOn)
-  const checklist = data.checklist?.map(item => ({ ...item })) ?? buildCleaningChecklist(apartment.type.defaultChecklist, apartment.additionalChecklist)
   const cleaning = await db.transaction(async tx => {
-    const [created] = await tx.insert(cleanings).values({ organizationId: actor.organizationId, apartmentId: data.apartmentId, stayId: data.stayId ?? null, scheduledOn: data.scheduledOn, assignmentComment: data.assignmentComment ?? '', isUrgent, urgencyOverride: data.urgencyOverride ?? null, status, tariffSnapshot: { ownerTotalEur: data.ownerTotalEur, cleanerPoolEur: data.cleanerPoolEur, laundryEur: data.laundryEur, serviceEur: data.serviceEur }, checklist }).returning()
+    await lockChecklistConfiguration(tx, actor.organizationId)
+    const current = await tx.query.apartments.findFirst({
+      where: and(eq(apartments.id, data.apartmentId), eq(apartments.organizationId, actor.organizationId), eq(apartments.status, 'active')),
+      with: { type: true }
+    })
+    if (!current) throw createError({ statusCode: 400, statusMessage: 'Апартамент не найден или неактивен' })
+    const standard = buildCleaningChecklist(current.type.defaultChecklist, current.additionalChecklist)
+    const checklistCustomized = data.checklist !== undefined
+      && (data.checklistCustomized ?? !checklistMatchesTemplate(data.checklist, standard))
+    const checklist = checklistCustomized ? data.checklist! : standard
+    const [created] = await tx.insert(cleanings).values({ organizationId: actor.organizationId, apartmentId: data.apartmentId, stayId: data.stayId ?? null, scheduledOn: data.scheduledOn, assignmentComment: data.assignmentComment ?? '', isUrgent, urgencyOverride: data.urgencyOverride ?? null, status, tariffSnapshot: { ownerTotalEur: data.ownerTotalEur, cleanerPoolEur: data.cleanerPoolEur, laundryEur: data.laundryEur, serviceEur: data.serviceEur }, checklist, checklistCustomized }).returning()
     if (!created) throw createError({ statusCode: 500, statusMessage: 'Не удалось создать уборку' })
     for (const cleanerId of data.cleanerIds) {
       const occupied = await tx.select({ routePosition: cleaningAssignments.routePosition }).from(cleaningAssignments).innerJoin(cleanings, eq(cleaningAssignments.cleaningId, cleanings.id)).where(and(eq(cleaningAssignments.cleanerId, cleanerId), eq(cleanings.scheduledOn, data.scheduledOn)))
@@ -387,12 +397,11 @@ export async function updateCleaning(actor: Actor, cleaningId: string, input: un
     throw createError({ statusCode: 400, statusMessage: 'Исполнитель должен быть активной уборщицей или администратором' })
   }
 
-  const { cleanerIds, scheduledOn, reason, apartmentId, stayId, checklist, urgencyOverride, cashAssigneeId, assignmentComment, ...tariffSnapshot } = data
+  const { cleanerIds, scheduledOn, reason, apartmentId, stayId, checklist, checklistCustomized, urgencyOverride, cashAssigneeId, assignmentComment, ...tariffSnapshot } = data
   const nextApartmentId = apartmentId ?? cleaning.apartmentId
   const nextStayId = stayId === undefined ? cleaning.stayId : stayId
   const contextChanged = nextApartmentId !== cleaning.apartmentId || nextStayId !== cleaning.stayId
   if (cleaning.status === 'in_progress' && contextChanged) throw createError({ statusCode: 409, statusMessage: 'Начатую уборку нельзя перепривязать' })
-  if (checklist && cleaning.status === 'in_progress' && !checklistMatchesTemplate(checklist, cleaning.checklist)) throw createError({ statusCode: 409, statusMessage: 'Чек-лист начатой уборки нельзя изменить' })
   const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, nextApartmentId), eq(apartments.organizationId, actor.organizationId), eq(apartments.status, 'active')) })
   if (!apartment) throw createError({ statusCode: 400, statusMessage: 'Апартамент не найден или неактивен' })
   if (nextStayId) {
@@ -413,6 +422,29 @@ export async function updateCleaning(actor: Actor, cleaningId: string, input: un
   const nextUrgencyOverride = urgencyOverride === undefined ? cleaning.urgencyOverride : urgencyOverride
   const isUrgent = nextUrgencyOverride ?? await calculateCleaningUrgency(actor.organizationId, nextApartmentId, scheduledOn)
   const updated = await db.transaction(async tx => {
+    await lockChecklistConfiguration(tx, actor.organizationId)
+    const scopedCleaning = and(eq(cleanings.id, cleaningId), eq(cleanings.organizationId, actor.organizationId))
+    const [current] = await tx.select().from(cleanings).where(scopedCleaning).for('update')
+    if (!current || current.status !== cleaning.status) {
+      throw createError({ statusCode: 409, statusMessage: 'Статус уборки изменился. Откройте её заново' })
+    }
+    const checklistUpdate: Partial<Pick<typeof current, 'checklist' | 'checklistCustomized'>> = {}
+    if (current.status === 'in_progress') {
+      if (checklistCustomized !== undefined || (checklist && !checklistMatchesTemplate(checklist, current.checklist))) {
+        throw createError({ statusCode: 409, statusMessage: 'Чек-лист начатой уборки нельзя изменить' })
+      }
+    } else if (checklistCustomized === false) {
+      const target = await tx.query.apartments.findFirst({
+        where: and(eq(apartments.id, nextApartmentId), eq(apartments.organizationId, actor.organizationId)),
+        with: { type: true }
+      })
+      if (!target) throw createError({ statusCode: 400, statusMessage: 'Апартамент не найден' })
+      checklistUpdate.checklist = buildCleaningChecklist(target.type.defaultChecklist, target.additionalChecklist)
+      checklistUpdate.checklistCustomized = false
+    } else if (checklist && (checklistCustomized === true || !checklistMatchesTemplate(checklist, current.checklist))) {
+      checklistUpdate.checklist = checklist
+      checklistUpdate.checklistCustomized = true
+    }
     const positions = new Map<string, number>()
     for (const cleanerId of cleanerIds) {
       const previous = previousCleanerIds.includes(cleanerId) && scheduledOn === cleaning.scheduledOn
@@ -435,7 +467,7 @@ export async function updateCleaning(actor: Actor, cleaningId: string, input: un
       routePosition: positions.get(cleanerId) ?? 0,
       acceptedAt: cleaning.assignments.find(assignment => assignment.cleanerId === cleanerId)?.acceptedAt ?? null
     })))
-    return (await tx.update(cleanings).set({ apartmentId: nextApartmentId, stayId: nextStayId ?? null, scheduledOn, ...(assignmentComment === undefined ? {} : { assignmentComment }), isUrgent, urgencyOverride: nextUrgencyOverride, tariffSnapshot, checklist: checklist ?? cleaning.checklist, status, updatedAt: new Date() }).where(eq(cleanings.id, cleaningId)).returning())[0]
+    return (await tx.update(cleanings).set({ apartmentId: nextApartmentId, stayId: nextStayId ?? null, scheduledOn, ...(assignmentComment === undefined ? {} : { assignmentComment }), isUrgent, urgencyOverride: nextUrgencyOverride, tariffSnapshot, ...checklistUpdate, status, updatedAt: new Date() }).where(scopedCleaning).returning())[0]
   })
   if (!updated) throw createError({ statusCode: 500, statusMessage: 'Не удалось обновить уборку' })
 

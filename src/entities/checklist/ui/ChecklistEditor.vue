@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { FormErrorEvent } from '@nuxt/ui'
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { checklistTemplateItemCount, maxChecklistTemplateItems, type ChecklistTemplateEntry } from '@contracts/crm'
 import ChecklistEditorRow from './ChecklistEditorRow.vue'
@@ -10,7 +10,8 @@ type Item = { id: number; label: string }
 type Group = Item & { items: Item[]; expanded: boolean }
 type Entry = Item | Group
 
-defineProps<{ disabled?: boolean }>()
+const props = withDefaults(defineProps<{ disabled?: boolean; name?: string; title?: string; titleAs?: 'h3' | 'h4' }>(), { name: 'defaultChecklist', titleAs: 'h3' })
+const idPrefix = useId()
 const model = defineModel<ChecklistTemplateEntry[]>({ required: true })
 const { t } = useI18n()
 let nextId = 0
@@ -97,7 +98,8 @@ function rowClasses(item: Item) {
 
 function revealErrors(event: FormErrorEvent) {
   for (const error of event.errors) {
-    const match = error.name?.match(/^defaultChecklist\.(\d+)(?:\.items(?:\.(\d+))?|\.name)?$/)
+    if (!error.name?.startsWith(`${props.name}.`)) continue
+    const match = error.name.slice(props.name.length + 1).match(/^(\d+)(?:\.items(?:\.(\d+))?|\.name)?$/)
     if (!match) continue
     const entry = entries.value[Number(match[1])]
     if (!entry) continue
@@ -114,9 +116,9 @@ defineExpose({ revealErrors })
 </script>
 
 <template>
-  <section class="space-y-2" :aria-label="t('common.checklist')">
-    <h3 class="font-semibold">{{ t('common.checklist') }}</h3>
-    <UFormField name="defaultChecklist">
+  <section class="space-y-2" :aria-label="title ?? t('common.checklist')">
+    <component :is="titleAs" class="font-semibold">{{ title ?? t('common.checklist') }}</component>
+    <UFormField :name="name">
       <div data-checklist-list role="list" class="space-y-2">
         <div
           v-for="(entry, index) in entries"
@@ -127,10 +129,10 @@ defineExpose({ revealErrors })
           :class="rowClasses(entry)"
         >
           <ChecklistEditorRow
-            :name="`defaultChecklist.${index}${'items' in entry ? '.name' : ''}`"
+            :name="`${name}.${index}${'items' in entry ? '.name' : ''}`"
             :model-value="entry.label"
             :editing="editingId === entry.id"
-            :group="'items' in entry ? { expanded: entry.expanded, contentId: `checklist-group-${entry.id}`, count: entry.items.length } : undefined"
+            :group="'items' in entry ? { expanded: entry.expanded, contentId: `${idPrefix}-group-${entry.id}`, count: entry.items.length } : undefined"
             :disabled="disabled"
             :first="index === 0"
             :last="index === entries.length - 1"
@@ -148,7 +150,7 @@ defineExpose({ revealErrors })
           <div
             v-if="'items' in entry"
             v-show="entry.expanded"
-            :id="`checklist-group-${entry.id}`"
+            :id="`${idPrefix}-group-${entry.id}`"
             class="border-t border-[var(--color-line)] ps-3"
           >
             <div data-checklist-list role="list" class="divide-y divide-[var(--color-line)]">
@@ -161,7 +163,7 @@ defineExpose({ revealErrors })
                 :class="rowClasses(item)"
               >
                 <ChecklistEditorRow
-                  :name="`defaultChecklist.${index}.items.${itemIndex}`"
+                  :name="`${name}.${index}.items.${itemIndex}`"
                   :model-value="item.label"
                   :editing="editingId === item.id"
                   :disabled="disabled"

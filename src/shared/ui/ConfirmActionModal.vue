@@ -7,8 +7,10 @@ defineProps<{
   confirmLabel: string
   loading?: boolean
   confirmDisabled?: boolean
+  cancelLabel?: string
   cancelPrimary?: boolean
   error?: string
+  content?: ModalProps['content']
   ui?: ModalProps['ui']
 }>()
 const { t } = useI18n()
@@ -17,7 +19,7 @@ const emit = defineEmits<{ confirm: [] }>()
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="title" :dismissible="!loading" :ui="ui">
+  <UModal v-model:open="open" :title="title" :dismissible="!loading" :content="content" :ui="ui">
     <template #body>
       <div class="space-y-5">
         <p class="text-sm leading-6 text-[var(--color-muted)]">{{ description }}</p>
@@ -29,7 +31,7 @@ const emit = defineEmits<{ confirm: [] }>()
             class="min-h-11"
             :disabled="loading"
             @click="open = false"
-          >{{ t('common.cancel') }}</UButton>
+          >{{ cancelLabel ?? t('common.cancel') }}</UButton>
           <UButton
             :color="cancelPrimary ? 'neutral' : 'primary'"
             :variant="cancelPrimary ? 'ghost' : 'solid'"

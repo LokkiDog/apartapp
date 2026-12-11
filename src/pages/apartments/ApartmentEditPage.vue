@@ -63,7 +63,7 @@ const initialValue = computed<Partial<ApartmentInput>>(() => apartment.value ? {
   checkOutTime: apartment.value.checkOutTime,
   instructions: apartment.value.instructions,
   automaticLinenCollection: apartment.value.automaticLinenCollection,
-  additionalChecklist: apartment.value.additionalChecklist,
+  checklistConfiguration: apartment.value.checklistConfiguration ?? { entries: apartment.value.additionalChecklist, templateIds: [] },
   status: apartment.value.status
 } : {})
 

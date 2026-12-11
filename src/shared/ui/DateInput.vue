@@ -84,7 +84,7 @@ function chooseToday() {
           variant="solid"
           size="md"
           month-controls
-          year-controls
+          :year-controls="false"
         />
         <div v-if="clearable || modelValue" class="date-input-popover__actions">
           <UButton v-if="clearable && modelValue" type="button" color="neutral" variant="ghost" size="sm" @click="clear">{{ t('common.clear') }}</UButton>
