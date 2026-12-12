@@ -179,11 +179,11 @@ export async function listApartments(actor: Actor, hotelId?: string) {
   })
 }
 
-async function validateManagers(actor: Actor, managerIds: string[]) {
+async function validateManagers(tx: Transaction, organizationId: string, managerIds: string[]) {
   if (!managerIds.length) return
-  const managers = await db.query.users.findMany({
-    where: and(inArray(users.id, managerIds), eq(users.organizationId, actor.organizationId), eq(users.status, 'active'))
-  })
+  const managers = await tx.select({ roles: users.roles }).from(users).where(and(
+    inArray(users.id, managerIds), eq(users.organizationId, organizationId), eq(users.status, 'active')
+  )).for('share')
   if (managers.length !== managerIds.length || managers.some(manager => !isApartmentOwnerEligible(manager.roles))) {
     throw createError({ statusCode: 400, statusMessage: 'Выберите активных собственников' })
   }
@@ -200,10 +200,10 @@ export async function createApartment(actor: Actor, input: unknown) {
   const { managerIds, checklistConfiguration, additionalChecklist, ...apartmentData } = data
   const hotel = await db.query.hotels.findFirst({ where: and(eq(hotels.id, data.hotelId), eq(hotels.organizationId, actor.organizationId)) })
   if (!hotel || hotel.status !== 'active') throw createError({ statusCode: 400, statusMessage: 'Выберите активный отель' })
-  await validateManagers(actor, managerIds)
   if (data.tariffOverride) validateTariff(data.tariffOverride)
   const apartment = await db.transaction(async tx => {
     await lockChecklistConfiguration(tx, actor.organizationId)
+    await validateManagers(tx, actor.organizationId, managerIds)
     const type = await tx.query.apartmentTypes.findFirst({ where: and(eq(apartmentTypes.id, data.apartmentTypeId), eq(apartmentTypes.organizationId, actor.organizationId)) })
     if (!type) throw createError({ statusCode: 400, statusMessage: 'Тип апартамента не найден' })
     const entries = checklistConfiguration
@@ -256,10 +256,10 @@ export async function updateApartment(actor: Actor, apartmentId: string, input: 
     const hotel = await db.query.hotels.findFirst({ where: and(eq(hotels.id, data.hotelId), eq(hotels.organizationId, actor.organizationId), eq(hotels.status, 'active')) })
     if (!hotel) throw createError({ statusCode: 400, statusMessage: 'Нельзя перенести апартамент в неактивный отель' })
   }
-  if (managerIds !== undefined) await validateManagers(actor, managerIds)
   if (data.tariffOverride) validateTariff(data.tariffOverride)
   const updated = await db.transaction(async tx => {
     await lockChecklistConfiguration(tx, actor.organizationId)
+    if (managerIds !== undefined) await validateManagers(tx, actor.organizationId, managerIds)
     const current = await tx.query.apartments.findFirst({
       where: and(eq(apartments.id, apartmentId), eq(apartments.organizationId, actor.organizationId)),
       with: { type: true }

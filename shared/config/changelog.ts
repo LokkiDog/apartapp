@@ -15,6 +15,14 @@ export type Release = {
 // On release, set its status to released and date to the actual release date.
 export const changelog: Release[] = [
   {
+    version: '2026.12.13', date: '2026-12-13', status: 'upcoming', title: 'checklistsCleaningPhotosAndBookingMoves',
+    groups: [
+      { kind: 'added', items: ['cleaningApartmentGallery', 'checklistLibrary', 'bookingApartmentMove', 'userRoleEditing'] },
+      { kind: 'improved', items: ['groupedChecklists', 'formCloseProtection', 'bookingDestinationAvailability'] },
+      { kind: 'fixed', items: ['staleBookingImportConflicts', 'uniqueStayCleaning', 'lastAdministratorProtection'] }
+    ]
+  },
+  {
     version: '2026.12.09', date: '2026-12-09', status: 'released', title: 'bookingGuestsAndApartmentSettings',
     groups: [
       { kind: 'added', items: ['bookingGuestSelection', 'clientLinenControl'] },

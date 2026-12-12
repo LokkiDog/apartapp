@@ -151,14 +151,13 @@ export async function setPassword(token: string, password: string) {
   })
 }
 
-async function ensureUserCanBeRemoved(actor: Actor, userId: string) {
-  requireRole(actor, 'administrator')
+async function ensureUserCanBeRemoved(actor: Actor, userId: string, connection: Connection | typeof db = db) {
   if (actor.id === userId) throw createError({ statusCode: 409, statusMessage: 'Нельзя удалить собственную учетную запись' })
-  const user = await db.query.users.findFirst({ where: and(eq(users.id, userId), eq(users.organizationId, actor.organizationId)) })
+  const user = await connection.query.users.findFirst({ where: and(eq(users.id, userId), eq(users.organizationId, actor.organizationId)) })
   if (!user) throw createError({ statusCode: 404, statusMessage: 'Пользователь не найден' })
   if (user.isSuperuser) throw createError({ statusCode: 403, statusMessage: 'Системная учётная запись защищена' })
   if (user.status === 'active' && user.roles.includes('administrator')) {
-    const activeUsers = await db.query.users.findMany({ where: and(eq(users.organizationId, actor.organizationId), eq(users.status, 'active')) })
+    const activeUsers = await connection.query.users.findMany({ where: and(eq(users.organizationId, actor.organizationId), eq(users.status, 'active'), eq(users.isSuperuser, false)) })
     if (activeUsers.filter(candidate => candidate.roles.includes('administrator')).length < 2) throw createError({ statusCode: 409, statusMessage: 'Нельзя удалить или архивировать последнего активного администратора' })
   }
   return user
@@ -200,12 +199,17 @@ async function deleteAssignedWork(tx: any, userId: string) {
 }
 
 export async function archiveUser(actor: Actor, userId: string) {
-  const user = await ensureUserCanBeRemoved(actor, userId)
-  if (user.status === 'archived') return { ok: true }
-  await db.transaction(async tx => {
+  requireRole(actor, 'administrator')
+  const archived = await db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${actor.organizationId}))`)
+    const user = await ensureUserCanBeRemoved(actor, userId, tx)
+    if (user.status === 'archived') return false
     await tx.delete(authTokens).where(and(eq(authTokens.userId, userId), isNull(authTokens.usedAt)))
-    await tx.update(users).set({ status: 'archived', updatedAt: new Date() }).where(eq(users.id, userId))
+    await tx.update(users).set({ status: 'archived', updatedAt: new Date() })
+      .where(and(eq(users.id, userId), eq(users.organizationId, actor.organizationId)))
+    return true
   })
+  if (!archived) return { ok: true }
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'user.archived', entityType: 'user', entityId: userId })
   publishNotification(userId, { type: 'session.revoked', reason: 'archived' })
   return { ok: true }
@@ -241,6 +245,7 @@ export async function setVikaUser(actor: Actor, userId: string, isVika: boolean)
 }
 
 export async function deleteUserPermanently(actor: Actor, userId: string, confirmationName: string) {
+  requireRole(actor, 'administrator')
   const user = await ensureUserCanBeRemoved(actor, userId)
   if (user.status !== 'archived') throw createError({ statusCode: 409, statusMessage: 'Сначала архивируйте пользователя' })
   if (confirmationName.trim() !== user.name) throw createError({ statusCode: 400, statusMessage: 'Введите имя пользователя точно так, как оно указано' })

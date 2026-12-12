@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { ConfirmActionModal, CopyField, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, StatusBadge } from '#fsd/shared/ui'
 import { WorkProgressForm } from '#fsd/features/work-progress'
 import { useCleaningRealtimeState, useTaskRealtimeState } from '#fsd/shared/realtime'
+import CleaningApartmentPhotos from './CleaningApartmentPhotos.vue'
 
 type WorkKind = 'cleaning' | 'task'
 type InventoryReportSource = { id: string; reportedBy: { id: string; name: string }; reportedAt: string; appliedAt: string | null; approvedAt: string | null; approvedBy: { id: string; name: string } | null; usedQuantity: number; remainingQuantity: number; discrepancyQuantity: number; startingQuantity: number; expectedRemainingQuantity: number }
@@ -350,7 +351,18 @@ function requestComplete() {
         <div v-if="props.kind === 'cleaning' && cleaning?.completedAt"><p class="detail-label">{{ t('work.completedAt') }}</p><p class="font-semibold">{{ formatDateTime(cleaning.completedAt) }}</p></div>
         <div v-if="props.kind === 'cleaning'" class="work-detail-summary__cleaning-fields">
           <div class="min-w-0 space-y-2.5 sm:space-y-5">
-            <div><p class="detail-label">{{ t('work.apartment') }}</p><p class="font-semibold">{{ work.apartment.name }}</p></div>
+            <div class="flex min-w-0 items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="detail-label">{{ t('work.apartment') }}</p>
+                <p class="break-words font-semibold">{{ work.apartment.name }}</p>
+              </div>
+              <CleaningApartmentPhotos
+                v-if="cleaning"
+                :key="`${cleaning.id}-${cleaning.apartmentId}`"
+                :cleaning-id="cleaning.id"
+                :apartment-name="cleaning.apartment.name"
+              />
+            </div>
             <div v-if="cleaning?.tariffSnapshot?.ownerTotalEur !== undefined"><p class="detail-label">{{ t('work.cost') }}</p><p class="font-semibold tabular-nums">{{ formatMoney(cleaning.tariffSnapshot.ownerTotalEur) }}</p></div>
             <div v-if="cleaning?.tariffSnapshot?.cleanerPoolEur !== undefined"><p class="detail-label">{{ t('work.payout') }}</p><p class="font-semibold tabular-nums">{{ formatMoney(cleaning.tariffSnapshot.cleanerPoolEur) }}</p></div>
           </div>

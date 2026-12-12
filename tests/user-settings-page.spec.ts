@@ -25,6 +25,14 @@ const Menu = defineComponent({
   props: ['items'],
   template: '<div><slot /><button v-for="item in items.flat()" :key="item.label" @click="item.onSelect()">{{ item.label }}</button></div>'
 })
+const Select = defineComponent({
+  props: ['modelValue', 'items', 'disabled'],
+  emits: ['update:modelValue'],
+  template: `<select :value="modelValue" :disabled="disabled" @change="$emit('update:modelValue', $event.target.value)">
+    <option value="" disabled></option>
+    <option v-for="item in items" :key="item.value" :value="item.value">{{ item.label }}</option>
+  </select>`
+})
 
 let wrapper: ReturnType<typeof mount> | undefined
 afterEach(() => {
@@ -47,6 +55,7 @@ async function openCard(member: UserSettings, fetch: (url: string) => unknown) {
         UButton: { template: '<button><slot /></button>' },
         UFormField: { template: '<div><slot /></div>' },
         UInput: Input,
+        USelect: Select,
         UDropdownMenu: Menu,
         UIcon: true,
         UAlert: { props: ['description'], template: '<div>{{ description }}<slot /></div>' },
@@ -110,8 +119,56 @@ it('offers restoration for archived users and shows settings after a successful 
   await restore.trigger('click')
   await flushPromises()
   expect(card.findAll('details').map(section => section.get('summary').text())).toEqual([
-    expect.stringContaining('users.name'), expect.stringContaining('expenses.title')
+    expect.stringContaining('users.name'), expect.stringContaining('users.role'), expect.stringContaining('expenses.title')
   ])
+})
+
+it('cancels a draft and updates the role and available settings after saving', async () => {
+  const fetch = vi.fn(async (url: string, _options?: unknown) => {
+    if (url.endsWith('/role')) return { roles: ['cleaner'], isVika: false }
+    return url === '/api/expenses/apartments' ? [] : { ...specialist }
+  })
+  const card = await openCard(specialist, fetch)
+  const section = card.findAll('details')[1]!
+  expect(section.get('summary').text()).toBe('users.roleroles.specialist')
+  expect(section.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+  await section.get('select').setValue('cleaner')
+  await section.get('button[type="button"]').trigger('click')
+  expect(section.get('select').element.value).toBe('specialist')
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/role'))).toBe(false)
+
+  await section.get('select').setValue('cleaner')
+  await section.get('form').trigger('submit')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledWith('/api/users/worker/role', { method: 'PATCH', body: { role: 'cleaner' } })
+  expect(section.get('summary').text()).toContain('roles.cleaner')
+  expect(card.get('.member-role').text()).toBe('roles.cleaner')
+  expect(card.findAll('details').some(item => item.get('summary').text().includes('expenses.title'))).toBe(false)
+  expect(card.get('[role="status"]').text()).toBe('users.roleSaved')
+})
+
+it('requires an explicit selection for a user with multiple roles and keeps a failed edit retryable', async () => {
+  const member: UserSettings = { ...specialist, roles: ['specialist', 'manager'] }
+  const card = await openCard(member, async url => {
+    if (url.endsWith('/role')) throw new Error('Request failed')
+    return url === '/api/expenses/apartments' ? [] : { ...member }
+  })
+  const section = card.findAll('details')[1]!
+  expect(section.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+  expect(section.text()).toContain('users.roleReplacesExisting')
+  await section.get('select').setValue('manager')
+  await section.get('form').trigger('submit')
+  await flushPromises()
+  expect(section.get('summary').text()).toContain('roles.specialist, roles.manager')
+  expect(section.get('[role="alert"]').text()).toBe('common.error')
+  expect(section.get('select').element.value).toBe('manager')
+  expect(section.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+})
+
+it('keeps the role editor hidden on the current administrator’s own card', async () => {
+  const member: UserSettings = { ...specialist, id: 'admin', roles: ['administrator'] }
+  const card = await openCard(member, async () => ({ ...member }))
+  expect(card.findAll('details').some(item => item.get('summary').text().includes('users.role'))).toBe(false)
 })
 
 it('confirms the reset recipient and lets an administrator retry a failed send', async () => {

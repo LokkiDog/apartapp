@@ -260,10 +260,11 @@ export async function updateIcalGuestCount(actor: Actor, stayId: string, input: 
   return { ok: true }
 }
 
-type ConflictStay = Pick<typeof stays.$inferSelect, 'state' | 'checkInOn' | 'checkOutOn'>
+type ConflictStay = Pick<typeof stays.$inferSelect, 'apartmentId' | 'state' | 'checkInOn' | 'checkOutOn'>
 
-function isCurrentIcalConflict(imported: ConflictStay & { icalFeed: { enabled: boolean } | null }, existing: ConflictStay) {
+function isCurrentIcalConflict(apartmentId: string, imported: ConflictStay & { icalFeed: { enabled: boolean } | null }, existing: ConflictStay) {
   return imported.icalFeed?.enabled === true && imported.state === 'active' && existing.state === 'active'
+    && imported.apartmentId === apartmentId && existing.apartmentId === apartmentId
     && imported.checkInOn < existing.checkOutOn && existing.checkInOn < imported.checkOutOn
 }
 
@@ -280,7 +281,7 @@ export async function listIcalConflicts(actor: Actor) {
     orderBy: (table, { desc }) => [desc(table.createdAt)]
   })
   const visibleConflicts = conflicts.filter(conflict =>
-    isCurrentIcalConflict(conflict.importedStay, conflict.existingStay)
+    isCurrentIcalConflict(conflict.apartmentId, conflict.importedStay, conflict.existingStay)
     && (isAdministrator || conflict.apartment.managerAssignments.some(item => item.userId === actor.id))
   )
   return Promise.all(visibleConflicts.map(async ({ id, status, apartmentId, apartment, importedStay, existingStay }) => {
@@ -333,7 +334,7 @@ export async function resolveIcalConflict(actor: Actor, conflictId: string, inpu
     })
     if (!conflict || !['open', 'needs_admin'].includes(conflict.status)) throw createError({ statusCode: 404, statusMessage: 'Конфликт не найден' })
     const { importedStay: imported, existingStay: existing } = conflict
-    if (!isCurrentIcalConflict(imported, existing)) throw createError({ statusCode: 409, statusMessage: 'Пересечение больше не актуально, обновите календарь' })
+    if (!isCurrentIcalConflict(conflict.apartmentId, imported, existing)) throw createError({ statusCode: 409, statusMessage: 'Пересечение больше не актуально, обновите календарь' })
     const now = new Date()
     const resolved = { status: 'resolved', decision: data.decision, resolvedById: actor.id, resolvedAt: now, updatedAt: now }
     if (data.decision === 'keep_aparts' || data.decision === 'different') {

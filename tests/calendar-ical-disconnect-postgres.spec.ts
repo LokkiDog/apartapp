@@ -225,4 +225,117 @@ describe.skipIf(!url)('Booking.com sync and manual changes in PostgreSQL', () =>
       { id: existing!.id, remote: { checkInOn: '2027-12-11', checkOutOn: '2027-12-16' } }
     ])
   })
+
+  it('moves a manual booking with its service charges and invalidates the old iCal overlap', async () => {
+    const { actor, organizationId, apartment, otherApartment, feed } = await fixture()
+    const { createStay, updateStay } = await import('../server/modules/stay/stay.service')
+    await db.insert(tables.apartmentManagers).values({ organizationId, apartmentId: apartment.id, userId: actor.id })
+    const services = await db.insert(tables.specialServices).values([
+      { organizationId, name: 'Arrival service', priceEur: 10, managerSharePercent: 0 },
+      { organizationId, name: 'Departure service', priceEur: 20, managerSharePercent: 0 }
+    ]).returning()
+    const input = { apartmentId: apartment.id, checkInOn: '2027-12-10', checkOutOn: '2027-12-15', adultCount: 2, childCount: 0 }
+    const stay = await createStay(actor, { ...input, serviceIds: [services[0]!.id] })
+    const [imported, adjacent] = await db.insert(tables.stays).values([
+      { ...input, organizationId, source: 'ical', icalFeedId: feed.id, icalUid: 'move-overlap', checkOutOn: '2027-12-14' },
+      { ...input, organizationId, apartmentId: otherApartment.id, checkInOn: '2027-12-12', checkOutOn: '2027-12-16' },
+      { ...input, organizationId, checkInOn: input.checkOutOn, checkOutOn: '2027-12-17' }
+    ]).returning()
+    const [sourceCleaning, destinationCleaning] = await db.insert(tables.cleanings).values([
+      { apartmentId: apartment.id, isUrgent: true },
+      { apartmentId: otherApartment.id, isUrgent: false }
+    ].map(cleaning => ({
+      ...cleaning, organizationId, scheduledOn: input.checkOutOn,
+      tariffSnapshot: { ownerTotalEur: 0, cleanerPoolEur: 0, laundryEur: 0, serviceEur: 0 }
+    }))).returning()
+    const [conflict] = await db.insert(tables.icalConflicts).values({
+      organizationId, apartmentId: apartment.id, importedStayId: imported!.id, existingStayId: stay.id
+    }).returning()
+    const newInput = { ...input, apartmentId: otherApartment.id, expectedApartmentId: apartment.id, serviceIds: services.map(service => service.id) }
+    await expect(updateStay(actor, stay.id, newInput)).rejects.toMatchObject({ statusCode: 403, data: { code: 'STAY_MOVE_OWN_APARTMENT' } })
+    await db.insert(tables.apartmentManagers).values({ organizationId, apartmentId: otherApartment.id, userId: actor.id })
+    await expect(updateStay(actor, stay.id, newInput)).rejects.toMatchObject({ data: { code: 'STAY_OVERLAP' } })
+    await expect(updateStay(actor, imported!.id, newInput)).rejects.toMatchObject({ data: { code: 'STAY_IMPORTED' } })
+    expect(await calendar.listIcalConflicts(actor)).toMatchObject([{ id: conflict!.id }])
+    await db.update(tables.stays).set({ checkInOn: input.checkOutOn }).where(eq(tables.stays.id, adjacent!.id))
+    await expect(updateStay(actor, stay.id, newInput)).resolves.toMatchObject({ id: stay.id, apartmentId: otherApartment.id })
+    await expect(updateStay(actor, stay.id, newInput)).rejects.toMatchObject({ data: { code: 'STAY_CHANGED' } })
+
+    const charges = await db.query.financialEntries.findMany({ where: eq(tables.financialEntries.organizationId, organizationId) })
+    expect(charges).toHaveLength(2)
+    expect(charges.map(charge => charge.amountEur).sort()).toEqual([10, 20])
+    for (const charge of charges) {
+      expect(charge).toMatchObject({ apartmentId: otherApartment.id, occurredOn: input.checkInOn, managerTeamSnapshot: [{ id: actor.id, name: actor.name }] })
+    }
+    expect(await db.query.auditLogs.findFirst({ where: and(eq(tables.auditLogs.entityId, stay.id), eq(tables.auditLogs.action, 'stay.updated')) }))
+      .toMatchObject({ payload: { fromApartmentId: apartment.id, toApartmentId: otherApartment.id } })
+    expect(await db.query.cleanings.findFirst({ where: eq(tables.cleanings.id, sourceCleaning!.id) })).toMatchObject({ isUrgent: false })
+    expect(await db.query.cleanings.findFirst({ where: eq(tables.cleanings.id, destinationCleaning!.id) })).toMatchObject({ isUrgent: true })
+    expect(await calendar.listIcalConflicts(actor)).toEqual([])
+    await expect(calendar.resolveIcalConflict(actor, conflict!.id, { decision: 'same' })).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('requires an active destination and both owner permissions, and exposes only the cleaning flag to the owner', async () => {
+    const { actor, organizationId, apartment, otherApartment } = await fixture()
+    const { updateStay, getStayDetails } = await import('../server/modules/stay/stay.service')
+    const [manager] = await db.insert(tables.users).values({
+      organizationId, name: 'Owner', email: `${crypto.randomUUID()}@example.test`,
+      passwordHash: 'unused', status: 'active', roles: ['manager']
+    }).returning()
+    const owner: Actor = { ...actor, id: manager!.id, email: manager!.email, name: manager!.name, roles: ['manager'] }
+    const input = { apartmentId: apartment.id, checkInOn: '2027-12-10', checkOutOn: '2027-12-15', adultCount: 2, childCount: 0 }
+    const [stay] = await db.insert(tables.stays).values({ ...input, organizationId }).returning()
+    const move = { ...input, apartmentId: otherApartment.id }
+    await db.insert(tables.apartmentManagers).values({ organizationId, apartmentId: apartment.id, userId: owner.id })
+    await expect(updateStay(owner, stay!.id, move)).rejects.toMatchObject({ statusCode: 403, data: { code: 'STAY_MOVE_OWN_APARTMENT' } })
+    await db.insert(tables.apartmentManagers).values({ organizationId, apartmentId: otherApartment.id, userId: owner.id })
+    await db.update(tables.apartments).set({ status: 'archived' }).where(eq(tables.apartments.id, otherApartment.id))
+    await expect(updateStay(owner, stay!.id, move)).rejects.toMatchObject({ data: { code: 'STAY_APARTMENT_UNAVAILABLE' } })
+    await db.update(tables.apartments).set({ status: 'active' }).where(eq(tables.apartments.id, otherApartment.id))
+
+    const [cleaning] = await db.insert(tables.cleanings).values({
+      organizationId, apartmentId: apartment.id, stayId: stay!.id, scheduledOn: input.checkOutOn, status: 'canceled',
+      tariffSnapshot: { ownerTotalEur: 0, cleanerPoolEur: 0, laundryEur: 0, serviceEur: 0 }
+    }).returning()
+    const ownerDetails = await getStayDetails(owner, stay!.id)
+    expect(ownerDetails).toMatchObject({ hasCleaning: true })
+    expect(ownerDetails).not.toHaveProperty('cleaning')
+    await expect(updateStay(owner, stay!.id, move)).rejects.toMatchObject({ data: { code: 'STAY_HAS_CLEANING' } })
+    await expect(updateStay(owner, stay!.id, { ...input, guestComment: 'Keep the linked cleaning' }))
+      .resolves.toMatchObject({ guestComment: 'Keep the linked cleaning' })
+    await db.delete(tables.cleanings).where(eq(tables.cleanings.id, cleaning!.id))
+    await expect(updateStay(owner, stay!.id, move)).resolves.toMatchObject({ apartmentId: otherApartment.id })
+  })
+
+  it.each(['create', 'relink'])('keeps apartment assignments consistent when a move races with %s cleaning', async (action) => {
+    const { actor, organizationId, apartment, otherApartment } = await fixture()
+    const { updateStay } = await import('../server/modules/stay/stay.service')
+    const { createCleaning, updateCleaning } = await import('../server/modules/cleaning/cleaning.service')
+    const input = { apartmentId: apartment.id, checkInOn: '2027-12-10', checkOutOn: '2027-12-15', adultCount: 2, childCount: 0 }
+    const [stay] = await db.insert(tables.stays).values({ ...input, organizationId }).returning()
+    await db.insert(tables.apartmentManagers).values({ organizationId, apartmentId: otherApartment.id, userId: actor.id })
+    const cleaningInput = {
+      apartmentId: apartment.id, scheduledOn: input.checkOutOn, ownerTotalEur: 0, cleanerPoolEur: 0, laundryEur: 0, serviceEur: 0
+    }
+    const unlinked = action === 'relink' ? await createCleaning(actor, cleaningInput) : undefined
+    const linkedInput = { ...cleaningInput, stayId: stay!.id }
+    const results = await Promise.allSettled([
+      updateStay(actor, stay!.id, { ...input, apartmentId: otherApartment.id }),
+      unlinked ? updateCleaning(actor, unlinked.id, linkedInput) : createCleaning(actor, linkedInput)
+    ])
+
+    const [move, link] = results
+    const persisted = await db.query.stays.findFirst({ where: eq(tables.stays.id, stay!.id) })
+    const cleaning = await db.query.cleanings.findFirst({ where: eq(tables.cleanings.stayId, stay!.id) })
+    if (move.status === 'fulfilled') {
+      expect(link).toMatchObject({ status: 'rejected', reason: { statusCode: 400 } })
+      expect(persisted?.apartmentId).toBe(otherApartment.id)
+      expect(cleaning).toBeUndefined()
+    } else {
+      expect(move.reason).toMatchObject({ data: { code: 'STAY_HAS_CLEANING' } })
+      expect(link.status).toBe('fulfilled')
+      expect(persisted?.apartmentId).toBe(apartment.id)
+      expect(cleaning).toMatchObject({ apartmentId: apartment.id })
+    }
+  })
 })

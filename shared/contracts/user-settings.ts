@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import type { UserRole } from './crm'
+import { userRoleSchema, type UserRole } from './crm'
 import { profileUpdateSchema } from './platform'
 
 export const userNameUpdateSchema = profileUpdateSchema.pick({ name: true })
+export const userRoleUpdateSchema = z.object({ role: userRoleSchema })
 export const userSettingsIdSchema = z.uuid()
 
 export interface UserSettings {

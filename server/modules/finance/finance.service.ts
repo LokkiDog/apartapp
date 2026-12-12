@@ -14,7 +14,7 @@ type Line = { id: string, category: Category, description: string, occurredOn: s
 type SavedLine = Omit<Line, 'id'>
 const order: Category[] = ['cleaning', 'inventory', 'task', 'other']
 
-async function getManagerTeamSnapshot(organizationId: string, apartmentId: string, database: Pick<typeof db, 'query' | 'insert'> = db) {
+export async function getManagerTeamSnapshot(organizationId: string, apartmentId: string, database: Pick<typeof db, 'query'> = db) {
   const assignments = await database.query.apartmentManagers.findMany({
     where: and(eq(apartmentManagers.apartmentId, apartmentId), eq(apartmentManagers.organizationId, organizationId)),
     with: { manager: { columns: { id: true, name: true } } }

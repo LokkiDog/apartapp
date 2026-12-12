@@ -18,12 +18,13 @@ describe('stay creation ownership', () => {
     expect(stays).toContain("statusCode: 403, statusMessage: 'Бронирование можно создать только для своего апартамента'")
   })
 
-  it('limits only the creation form to the current user apartments', () => {
+  it('limits booking destinations to the current user apartments', () => {
     const page = readFileSync('src/pages/calendar/CalendarPage.vue', 'utf8')
 
     expect(page).toContain('const ownApartments = computed')
     expect(page).toContain('apartment.managers.some(manager => manager.id === userId)')
-    expect(page).toContain('if (!editingStay.value) return ownApartments.value')
+    expect(page).toContain('if (!stay) return ownApartments.value')
+    expect(page).toContain('const moveDestinations = computed(() => ownApartments.value.filter')
     expect(page).toContain('<ApartmentSelect\n              v-model="form.apartmentId"\n              :apartments="formApartments"')
     expect(page).toContain(':disabled="!canCreateStays"')
     expect(page).toContain("t('calendar.noOwnedApartments')")

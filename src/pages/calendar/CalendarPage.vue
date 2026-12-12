@@ -108,6 +108,7 @@ const showManualGuestFields = ref(false)
 const deleteOpen = ref(false)
 const stayToDelete = ref<Stay | null>(null)
 const error = ref('')
+const apartmentError = ref('')
 const pending = ref(false)
 const historyDays = ref(0)
 const historyLoading = ref(false)
@@ -212,9 +213,23 @@ const ownApartments = computed(() => {
   return userId ? (apartments.value ?? []).filter(apartment => apartment.managers.some(manager => manager.id === userId)) : []
 })
 const canCreateStays = computed(() => canEditStays.value && ownApartments.value.length > 0)
+const moveDestinations = computed(() => ownApartments.value.filter(apartment =>
+  apartment.status === 'active' && apartment.id !== editingStay.value?.apartmentId
+))
+const apartmentMoveRestriction = computed(() => {
+  const stay = editingStay.value
+  if (!stay) return undefined
+  if (stay.hasCleaning || stay.cleaning) return 'calendar.moveHasCleaning'
+  if (stay.source === 'ical') return 'calendar.moveImported'
+  if (!moveDestinations.value.length) return 'calendar.moveNoDestination'
+  return undefined
+})
 const formApartments = computed(() => {
-  if (!editingStay.value) return ownApartments.value
-  return (apartments.value ?? []).filter(apartment => apartment.id === editingStay.value?.apartmentId)
+  const stay = editingStay.value
+  if (!stay) return ownApartments.value
+  const currentApartment = (apartments.value ?? []).find(apartment => apartment.id === stay.apartmentId)
+    ?? { ...stay.apartment, id: stay.apartmentId }
+  return apartmentMoveRestriction.value ? [currentApartment] : [currentApartment, ...moveDestinations.value]
 })
 const calendarStays = computed(() => {
   const bookings = stays.value ?? []
@@ -226,7 +241,14 @@ const calendarStays = computed(() => {
 })
 async function refreshStayDetails() {
   await refresh()
-  if (selectedStay.value) selectedStay.value = (stays.value ?? []).find(stay => stay.id === selectedStay.value?.id) ?? selectedStay.value
+  const stayId = selectedStay.value?.id
+  if (!stayId) return
+  const scope = userScope.value
+  const stay = (stays.value ?? []).find(stay => stay.id === stayId)
+    ?? await $fetch<Stay>(`/api/stays/${encodeURIComponent(stayId)}`).catch(() => null)
+  if (selectedStay.value?.id !== stayId || userScope.value !== scope) return
+  if (stay) selectedStay.value = stay
+  else detailsOpen.value = false
 }
 const currentStays = computed(() => calendarStays.value.filter(stay => !isPastStay(stay, todayKey())))
 const uncleanedPastStays = computed(() => isAdministrator.value
@@ -298,10 +320,6 @@ watch([bookingView, calendarLayout, calendarPeriod, cursor, eventsOnly, status],
   void scrollCalendarToToday()
 }, { flush: 'post' })
 
-watch(visibleApartments, value => {
-  if (form.apartmentId && !value.some(apartment => apartment.id === form.apartmentId)) form.apartmentId = ''
-})
-
 function todayKey() {
   return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Sofia' }).format(new Date())
 }
@@ -345,7 +363,7 @@ function isStayDateDisabled(date: DateValue) {
   if (!form.apartmentId) return false
   const day = date.toString()
   const selectedStart = form.checkInOn
-  return calendarStays.value
+  return (stays.value ?? [])
     .filter(stay => stay.apartmentId === form.apartmentId && stay.id !== editingStay.value?.id)
     .some(stay => selectedStart
       ? day > stay.checkInOn && day < stay.checkOutOn
@@ -417,6 +435,7 @@ function openCreate() {
   Object.assign(form, emptyStayForm())
   validation.reset()
   error.value = ''
+  apartmentError.value = ''
   open.value = true
 }
 function openEdit(stay: Stay) {
@@ -437,6 +456,7 @@ function openEdit(stay: Stay) {
   })
   validation.reset()
   error.value = ''
+  apartmentError.value = ''
   open.value = true
 }
 function openDetails(stay: Stay) {
@@ -506,15 +526,41 @@ async function saveStay() {
   if (pending.value || guestDialog.value) return
   pending.value = true
   error.value = ''
+  apartmentError.value = ''
+  const editing = editingStay.value
+  const moving = editing && form.apartmentId !== editing.apartmentId
   try {
-    if (editingStay.value) await $fetch(`/api/stays/${editingStay.value.id}`, { method: 'PATCH', body: stayFormPayload(form) })
+    if (editing) await $fetch(`/api/stays/${editing.id}`, {
+      method: 'PATCH',
+      body: { ...stayFormPayload(form), expectedApartmentId: editing.apartmentId }
+    })
     else await $fetch('/api/stays', { method: 'POST', body: { ...form, guestId: draftGuest.value?.id } })
     open.value = false
     editingStay.value = null
-    await Promise.all([refresh(), refreshNuxtData('calendar-ical-conflicts')])
+    await Promise.all([
+      editing && selectedStay.value?.id === editing.id ? refreshStayDetails() : refresh(),
+      refreshNuxtData('calendar-ical-conflicts')
+    ])
   } catch (cause: any) {
     const code = cause?.data?.data?.code
-    if (code === 'GUEST_CONTACT_CONFLICT') error.value = t('guests.contactConflict')
+    if (code === 'STAY_HAS_CLEANING' && editing) {
+      editingStay.value = { ...editing, hasCleaning: true }
+      form.apartmentId = editing.apartmentId
+      apartmentError.value = t('calendar.moveCleaningAdded')
+      void refresh()
+    } else if (code === 'STAY_IMPORTED' && editing) {
+      editingStay.value = { ...editing, source: 'ical' }
+      form.apartmentId = editing.apartmentId
+    } else if (code === 'STAY_MOVE_OWN_APARTMENT') apartmentError.value = t('calendar.moveOwnApartment')
+    else if (code === 'STAY_MOVE_FORBIDDEN' || (moving && cause?.status === 403)) apartmentError.value = t('calendar.moveForbidden')
+    else if (code === 'STAY_APARTMENT_UNAVAILABLE') apartmentError.value = t('calendar.moveUnavailable')
+    else if (code === 'STAY_CHANGED') {
+      apartmentError.value = t('calendar.moveStayChanged')
+      if (editing && selectedStay.value?.id === editing.id) void refreshStayDetails()
+      else void refresh()
+    } else if (code === 'STAY_OVERLAP' && moving) apartmentError.value = t('calendar.moveOverlap')
+    else if (code === 'STAY_OVERLAP') error.value = t('icalImport.dateOverlap')
+    else if (code === 'GUEST_CONTACT_CONFLICT') error.value = t('guests.contactConflict')
     else if (code === 'STAY_GUEST_NOT_FOUND') error.value = t('guests.stayGuestUnavailable')
     else if (code === 'GUEST_DIRECTORY_UNAVAILABLE') error.value = t('guests.stayDirectoryUnavailable')
     else error.value = cause?.data?.statusMessage ?? t('common.error')
@@ -810,13 +856,15 @@ async function saveStay() {
     <ResponsiveFormDialog confirm-outside-close v-model:open="open" :title="editingStay ? t('calendar.editBooking') : t('calendar.newStay')" :modal="true" :overlay="true" :dismissible="!pending && !guestDialog">
       <template #body>
         <UForm :key="validation.formKey.value" id="stay-form" :state="form" :validate="validate" :validate-on="validation.validateOn.value" novalidate class="form-grid stay-form-grid" @error="validation.onError" @submit="saveStay">
-          <UFormField name="apartmentId" :label="t('calendar.apartment')">
+          <UFormField name="apartmentId" :label="t('calendar.apartment')" :help="apartmentMoveRestriction ? t(apartmentMoveRestriction) : undefined">
             <ApartmentSelect
               v-model="form.apartmentId"
               :apartments="formApartments"
-              :disabled="Boolean(editingStay)"
+              :disabled="Boolean(apartmentMoveRestriction) || pending"
+              @update:model-value="apartmentError = ''"
             />
           </UFormField>
+          <UAlert v-if="apartmentError" role="alert" color="error" variant="soft" :description="apartmentError" />
           <UFormField name="checkInOn" :error-pattern="/^check(In|Out)On$/" :label="t('calendar.stayPeriod')"><DateRangeInput v-model:start="form.checkInOn" v-model:end="form.checkOutOn" :is-date-disabled="isStayDateDisabled" /></UFormField>
           <p class="text-sm text-[var(--color-muted)]">{{ t('calendar.departureFree') }}</p>
           <div class="grid grid-cols-2 gap-3">

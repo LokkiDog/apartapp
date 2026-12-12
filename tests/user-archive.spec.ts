@@ -12,7 +12,8 @@ describe('user archive and restoration contracts', () => {
     const archiveBody = service.slice(service.indexOf('export async function archiveUser'), service.indexOf('export async function restoreUser'))
 
     expect(archiveBody).toContain("await tx.delete(authTokens).where(and(eq(authTokens.userId, userId), isNull(authTokens.usedAt)))")
-    expect(archiveBody).toContain("await tx.update(users).set({ status: 'archived', updatedAt: new Date() }).where(eq(users.id, userId))")
+    expect(archiveBody).toContain("await tx.update(users).set({ status: 'archived', updatedAt: new Date() })")
+    expect(archiveBody).toContain('.where(and(eq(users.id, userId), eq(users.organizationId, actor.organizationId)))')
     expect(archiveBody).not.toContain('deleteAssignedWork')
     expect(archiveBody).not.toContain('apartmentManagers')
     expect(archiveBody).toContain("publishNotification(userId, { type: 'session.revoked', reason: 'archived' })")

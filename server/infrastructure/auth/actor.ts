@@ -70,15 +70,15 @@ export function canAccessAssignedWork(actor: Actor, assigneeId: string | null) {
   return isAdministrator(actor) || ((actor.roles.includes('cleaner') || actor.roles.includes('specialist')) && assigneeId === actor.id)
 }
 
-export async function canManageApartment(actor: Actor, apartmentId: string) {
-  const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, apartmentId), eq(apartments.organizationId, actor.organizationId)), columns: { id: true } })
+export async function canManageApartment(actor: Actor, apartmentId: string, connection: Pick<typeof db, 'query'> = db) {
+  const apartment = await connection.query.apartments.findFirst({ where: and(eq(apartments.id, apartmentId), eq(apartments.organizationId, actor.organizationId)), columns: { id: true } })
   if (!apartment) return false
   if (isAdministrator(actor)) return true
-  return isAssignedToApartment(actor, apartmentId)
+  return isAssignedToApartment(actor, apartmentId, connection)
 }
 
-export async function isAssignedToApartment(actor: Actor, apartmentId: string) {
-  const assignment = await db.query.apartmentManagers.findFirst({
+export async function isAssignedToApartment(actor: Actor, apartmentId: string, connection: Pick<typeof db, 'query'> = db) {
+  const assignment = await connection.query.apartmentManagers.findFirst({
     where: and(
       eq(apartmentManagers.apartmentId, apartmentId),
       eq(apartmentManagers.organizationId, actor.organizationId),

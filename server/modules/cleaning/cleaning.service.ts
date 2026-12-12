@@ -19,28 +19,37 @@ import { cleaningProblemSummary, resolveCleaningProblems, syncCleaningProblems }
 import { cleaningEventSnapshot, publishCleaningChange, publishCleaningChangeForId } from './cleaning-events'
 import { captureCleaningGuestPreparation, linenPlanForCleaningFromStays, supersedeCleaningGuestPreparations } from './guest-preparation'
 import { syncCashTaskForCleaning } from '../task/cash-task.service'
+import { lockBookingApartment } from '../stay/stay-scheduling'
+import type { Connection } from '../auth/email-reservation'
+
+async function lockCleaningStay(tx: Connection, organizationId: string, apartmentId: string, stayId: string, cleaningId?: string) {
+  await lockBookingApartment(tx, organizationId, apartmentId)
+  const stay = await tx.query.stays.findFirst({ where: and(eq(stays.id, stayId), eq(stays.organizationId, organizationId)) })
+  if (!stay || stay.apartmentId !== apartmentId) {
+    throw createError({ statusCode: 400, statusMessage: 'Заезд не относится к выбранному апартаменту' })
+  }
+  const linked = await tx.query.cleanings.findFirst({
+    where: and(eq(cleanings.organizationId, organizationId), eq(cleanings.stayId, stayId), cleaningId ? ne(cleanings.id, cleaningId) : undefined),
+    columns: { id: true }
+  })
+  if (linked) throw createError({ statusCode: 409, statusMessage: 'Для этого заезда уборка уже назначена' })
+  return stay
+}
 
 export async function createCleaning(actor: Actor, input: unknown) {
   requireRole(actor, 'administrator')
   const data = cleaningInputSchema.parse(input)
-  const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, data.apartmentId), eq(apartments.organizationId, actor.organizationId), eq(apartments.status, 'active')), with: { type: true } })
-  if (!apartment) throw createError({ statusCode: 400, statusMessage: 'Апартамент не найден или неактивен' })
-  let linkedCashAmount = 0
-  if (data.stayId) {
-    const stay = await db.query.stays.findFirst({ where: and(eq(stays.id, data.stayId), eq(stays.organizationId, actor.organizationId)) })
-    if (!stay || stay.apartmentId !== data.apartmentId) throw createError({ statusCode: 400, statusMessage: 'Заезд не относится к выбранному апартаменту' })
-    if (stay.source === 'ical' && (stay.adultCount === null || stay.childCount === null)) throw createError({ statusCode: 409, statusMessage: 'Сначала укажите число гостей в импортированном бронировании' })
-    const existing = await db.query.cleanings.findFirst({ where: eq(cleanings.stayId, data.stayId) })
-    if (existing) throw createError({ statusCode: 409, statusMessage: 'Для этого заезда уборка уже назначена' })
-    linkedCashAmount = Number(stay.cashAmountEur ?? 0)
-  }
-  if (linkedCashAmount > 0 && data.cleanerIds.length && !data.cashAssigneeId) throw createError({ statusCode: 400, statusMessage: 'Выберите ответственного за наличные' })
   const assignees = data.cleanerIds.length ? await db.select().from(users).where(and(inArray(users.id, data.cleanerIds), eq(users.organizationId, actor.organizationId), eq(users.status, 'active'), eq(users.isSuperuser, false))) : []
   if (assignees.length !== data.cleanerIds.length || assignees.some(user => !canBeCleaningAssignee(user.roles))) throw createError({ statusCode: 400, statusMessage: 'Исполнитель должен быть активной уборщицей или администратором' })
   const status = data.cleanerIds.length ? 'assigned' : 'unassigned'
   const isUrgent = data.urgencyOverride ?? await calculateCleaningUrgency(actor.organizationId, data.apartmentId, data.scheduledOn)
   const cleaning = await db.transaction(async tx => {
     await lockChecklistConfiguration(tx, actor.organizationId)
+    if (data.stayId) {
+      const stay = await lockCleaningStay(tx, actor.organizationId, data.apartmentId, data.stayId)
+      if (stay.source === 'ical' && (stay.adultCount === null || stay.childCount === null)) throw createError({ statusCode: 409, statusMessage: 'Сначала укажите число гостей в импортированном бронировании' })
+      if (Number(stay.cashAmountEur ?? 0) > 0 && data.cleanerIds.length && !data.cashAssigneeId) throw createError({ statusCode: 400, statusMessage: 'Выберите ответственного за наличные' })
+    }
     const current = await tx.query.apartments.findFirst({
       where: and(eq(apartments.id, data.apartmentId), eq(apartments.organizationId, actor.organizationId), eq(apartments.status, 'active')),
       with: { type: true }
@@ -404,12 +413,6 @@ export async function updateCleaning(actor: Actor, cleaningId: string, input: un
   if (cleaning.status === 'in_progress' && contextChanged) throw createError({ statusCode: 409, statusMessage: 'Начатую уборку нельзя перепривязать' })
   const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, nextApartmentId), eq(apartments.organizationId, actor.organizationId), eq(apartments.status, 'active')) })
   if (!apartment) throw createError({ statusCode: 400, statusMessage: 'Апартамент не найден или неактивен' })
-  if (nextStayId) {
-    const stay = await db.query.stays.findFirst({ where: and(eq(stays.id, nextStayId), eq(stays.organizationId, actor.organizationId)) })
-    if (!stay || stay.apartmentId !== nextApartmentId) throw createError({ statusCode: 400, statusMessage: 'Заезд не относится к выбранному апартаменту' })
-    const duplicate = await db.query.cleanings.findFirst({ where: and(eq(cleanings.stayId, nextStayId), ne(cleanings.id, cleaningId)) })
-    if (duplicate) throw createError({ statusCode: 409, statusMessage: 'Для этого заезда уборка уже назначена' })
-  }
   if (nextApartmentId !== cleaning.apartmentId) {
     const movement = await db.query.inventoryMovements.findFirst({ where: and(eq(inventoryMovements.sourceType, 'cleaning'), eq(inventoryMovements.sourceId, cleaningId)) })
     if (movement) throw createError({ statusCode: 409, statusMessage: 'Апартамент нельзя изменить после списания расходников' })
@@ -423,10 +426,14 @@ export async function updateCleaning(actor: Actor, cleaningId: string, input: un
   const isUrgent = nextUrgencyOverride ?? await calculateCleaningUrgency(actor.organizationId, nextApartmentId, scheduledOn)
   const updated = await db.transaction(async tx => {
     await lockChecklistConfiguration(tx, actor.organizationId)
+    if (nextStayId) await lockCleaningStay(tx, actor.organizationId, nextApartmentId, nextStayId, cleaningId)
     const scopedCleaning = and(eq(cleanings.id, cleaningId), eq(cleanings.organizationId, actor.organizationId))
     const [current] = await tx.select().from(cleanings).where(scopedCleaning).for('update')
     if (!current || current.status !== cleaning.status) {
       throw createError({ statusCode: 409, statusMessage: 'Статус уборки изменился. Откройте её заново' })
+    }
+    if (current.apartmentId !== cleaning.apartmentId || current.stayId !== cleaning.stayId) {
+      throw createError({ statusCode: 409, statusMessage: 'Привязка уборки изменилась. Откройте её заново' })
     }
     const checklistUpdate: Partial<Pick<typeof current, 'checklist' | 'checklistCustomized'>> = {}
     if (current.status === 'in_progress') {

@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { ExpenseApartment } from '@contracts/expense'
-import { userNameUpdateSchema, type UserSettings } from '@contracts/user-settings'
+import { isApartmentOwnerEligible, type UserRole } from '@contracts/crm'
+import { userNameUpdateSchema, userRoleUpdateSchema, type UserSettings } from '@contracts/user-settings'
 import { useCurrentUser, useCurrentUserScope } from '#fsd/shared/auth'
 import { ConfirmActionModal, CopyField, EmptyState, ResponsiveFormDialog } from '#fsd/shared/ui'
 import ExpenseApartmentSelect from './ui/ExpenseApartmentSelect.vue'
@@ -24,6 +25,7 @@ const { data: member, status, error: loadError, refresh } = await useAsyncData(
 )
 const listLink = computed(() => ({ path: listPath, query: member.value?.status === 'archived' ? { archive: '1' } : {} }))
 const canEdit = computed(() => !!member.value && member.value.status !== 'archived' && !member.value.isSuperuser)
+const canEditRole = computed(() => canEdit.value && member.value?.id !== currentUser.value?.id)
 const canEditExpenses = computed(() => canEdit.value && member.value?.roles.includes('specialist'))
 const canEditVika = computed(() => canEdit.value && member.value?.roles.some(role => role === 'manager' || role === 'administrator'))
 const canSendPasswordReset = computed(() => isAdministrator.value && member.value?.status === 'active' && !member.value.isSuperuser && member.value.id !== currentUser.value?.id)
@@ -38,9 +40,16 @@ const statusTone = computed(() => {
 })
 
 const name = ref('')
+const roleSection = ref<HTMLDetailsElement | null>(null)
+const selectedRole = ref<UserRole>()
+const availableRoles: UserRole[] = ['manager', 'cleaner', 'specialist', 'administrator']
+const roleOptions = computed(() => availableRoles.map(value => ({ value, label: t(`roles.${value}`) })))
+const currentRole = computed(() => member.value?.roles.length === 1 ? member.value.roles[0] : undefined)
+const roleChanged = computed(() => selectedRole.value !== undefined && selectedRole.value !== currentRole.value)
+const losesOwnerAccess = computed(() => !!selectedRole.value && !isApartmentOwnerEligible([selectedRole.value]))
 const expenseForm = reactive({ expensesEnabled: false, expenseApartmentIds: null as string[] | null })
-const busy = ref<'name' | 'expenses' | 'vika' | 'archive' | 'restore' | 'invite' | 'passwordReset' | 'delete' | null>(null)
-const errors = reactive({ name: '', expenses: '', vika: '', action: '', delete: '' })
+const busy = ref<'name' | 'role' | 'expenses' | 'vika' | 'archive' | 'restore' | 'invite' | 'passwordReset' | 'delete' | null>(null)
+const errors = reactive({ name: '', role: '', expenses: '', vika: '', action: '', delete: '' })
 const notices = reactive({ name: '', expenses: '', vika: '', action: '' })
 const copied = ref(false)
 const deleteOpen = ref(false)
@@ -55,7 +64,10 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 watch(userScope, () => {
   passwordResetOpen.value = false
   passwordResetRetryAt.value = 0
+  if (roleSection.value) roleSection.value.open = false
+  errors.role = ''
 })
+watch(currentRole, value => { selectedRole.value = value }, { immediate: true })
 
 watch(member, (value) => {
   name.value = value?.name ?? ''
@@ -145,6 +157,43 @@ async function saveName() {
     notices.name = t('users.nameSaved')
   } catch (cause) { errors.name = requestError(cause) }
   finally { busy.value = null }
+}
+
+function resetRole() {
+  selectedRole.value = currentRole.value
+  errors.role = ''
+}
+
+function closeRole() {
+  resetRole()
+  if (!roleSection.value) return
+  roleSection.value.open = false
+  roleSection.value.querySelector('summary')?.focus()
+}
+
+async function saveRole() {
+  const target = member.value
+  if (!target || busy.value || !canEditRole.value || !roleChanged.value) return
+  const input = userRoleUpdateSchema.safeParse({ role: selectedRole.value })
+  if (!input.success) return
+
+  const scope = userScope.value
+  busy.value = 'role'
+  errors.role = ''
+  errors.action = ''
+  notices.action = ''
+  try {
+    const result = await $fetch<Pick<UserSettings, 'roles' | 'isVika'>>(`${endpoint}/role`, { method: 'PATCH', body: input.data })
+    if (member.value !== target || userScope.value !== scope) return
+    target.roles = result.roles
+    target.isVika = result.isVika
+    notices.action = t('users.roleSaved')
+    closeRole()
+  } catch (cause) {
+    if (member.value !== target || userScope.value !== scope) return
+    const code = (cause as { data?: { data?: { code?: string } } } | null)?.data?.data?.code
+    errors.role = code === 'LAST_ACTIVE_ADMINISTRATOR' ? t('users.lastActiveAdministrator') : requestError(cause)
+  } finally { busy.value = null }
 }
 
 async function saveExpenses() {
@@ -318,6 +367,46 @@ async function deletePermanently() {
               <p v-if="errors.name" class="text-error" role="alert">{{ errors.name }}</p>
               <p v-else-if="notices.name" class="text-success" role="status">{{ notices.name }}</p>
               <UButton type="submit" class="min-h-11" :loading="busy === 'name'" :disabled="!!busy || !nameChanged">{{ t('common.save') }}</UButton>
+            </div>
+          </form>
+        </details>
+
+        <details v-if="canEditRole" ref="roleSection" @toggle="!roleSection?.open && !busy && resetRole()">
+          <summary>
+            <span>{{ t('users.role') }}</span>
+            <span class="member-summary-value">{{ roleLabel }}</span>
+            <UIcon name="i-lucide-chevron-down" class="member-chevron" aria-hidden="true" />
+          </summary>
+          <form @submit.prevent="saveRole">
+            <div class="member-fields">
+              <UFormField :label="t('users.newRole')" :ui="{ root: 'member-field-row', container: 'member-field-control' }">
+                <USelect
+                  v-model="selectedRole"
+                  :items="roleOptions"
+                  :placeholder="t('users.selectRole')"
+                  :disabled="!!busy"
+                  :ui="{ item: 'min-h-11 text-left' }"
+                  class="w-full"
+                  @update:model-value="errors.role = ''"
+                />
+              </UFormField>
+              <p class="text-sm text-muted">
+                {{ t(member.roles.length > 1 ? 'users.roleReplacesExisting' : 'users.roleAccessHelp') }}
+              </p>
+              <p v-if="selectedRole === 'administrator' && roleChanged" class="text-sm text-warning">
+                {{ t('users.administratorRoleHelp') }}
+              </p>
+              <p v-if="losesOwnerAccess && isApartmentOwnerEligible(member.roles)" class="text-sm text-warning">
+                {{ t('users.roleRemovesOwnership') }}
+              </p>
+              <p v-if="losesOwnerAccess && member.isVika" class="text-sm text-warning">{{ t('users.roleClearsVika') }}</p>
+            </div>
+            <div class="member-footer">
+              <p v-if="errors.role" class="text-error" role="alert">{{ errors.role }}</p>
+              <div class="form-actions">
+                <UButton type="button" color="neutral" variant="ghost" class="min-h-11" :disabled="!!busy" @click="closeRole">{{ t('common.cancel') }}</UButton>
+                <UButton type="submit" class="min-h-11" :loading="busy === 'role'" :disabled="!!busy || !roleChanged">{{ t('common.save') }}</UButton>
+              </div>
             </div>
           </form>
         </details>
@@ -504,7 +593,9 @@ details[open] > summary .member-chevron { transform: rotate(180deg); }
   border-top: 1px solid var(--color-line);
   padding: 1rem 1.5rem;
 }
-.member-footer button { margin-inline-start: auto; flex-shrink: 0; justify-content: center; min-width: 8.25rem; }
+.member-footer > button { margin-inline-start: auto; flex-shrink: 0; justify-content: center; min-width: 8.25rem; }
+.member-footer .form-actions { margin-inline-start: auto; }
+.member-footer:has(.form-actions) { flex-wrap: wrap; }
 @media (max-width: 700px) {
   .member-page { gap: 1rem; }
   .member-header { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.25rem 0.75rem; padding-bottom: 0.875rem; }

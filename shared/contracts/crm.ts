@@ -210,6 +210,9 @@ export const importedStayInputSchema = stayFieldsSchema.extend({
   }
 })
 export const stayCreateInputSchema = stayFieldsSchema.extend({ guestId: z.uuid().optional() }).superRefine(validateStayDates)
+const expectedStayApartment = { expectedApartmentId: z.uuid().optional() }
+export const stayUpdateInputSchema = stayInputSchema.safeExtend(expectedStayApartment)
+export const importedStayUpdateInputSchema = importedStayInputSchema.safeExtend(expectedStayApartment)
 
 const stayDatesSchema = stayFieldsSchema.pick({ checkInOn: true, checkOutOn: true }).superRefine(validateStayDates)
 export const icalDateDecisionSchema = z.object({

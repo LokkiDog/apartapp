@@ -19,10 +19,10 @@ it('returns hotel names for current conflicts and hides obsolete conflicts', asy
     name: 'Administrator', email: 'admin@example.com', locale: 'ru'
   }
   const importedStay = {
-    id: 'imported', state: 'active', checkInOn: '2027-12-10', checkOutOn: '2027-12-20',
+    id: 'imported', apartmentId: 'apartment', state: 'active', checkInOn: '2027-12-10', checkOutOn: '2027-12-20',
     icalFeed: { enabled: true }
   }
-  const existingStay = { id: 'manual', state: 'active', checkInOn: '2027-12-15', checkOutOn: '2027-12-25' }
+  const existingStay = { id: 'manual', apartmentId: 'apartment', state: 'active', checkInOn: '2027-12-15', checkOutOn: '2027-12-25' }
   const conflict = {
     id: 'current', status: 'open', apartmentId: 'apartment',
     apartment: { name: '26', hotel: { name: 'Aspen' }, managerAssignments: [] },
@@ -33,6 +33,7 @@ it('returns hotel names for current conflicts and hides obsolete conflicts', asy
     { ...conflict, id: 'disconnected', importedStay: { ...importedStay, icalFeed: { enabled: false } } },
     { ...conflict, id: 'missing-feed', importedStay: { ...importedStay, icalFeed: null } },
     { ...conflict, id: 'canceled', existingStay: { ...existingStay, state: 'canceled' } },
+    { ...conflict, id: 'moved', existingStay: { ...existingStay, apartmentId: 'another-apartment' } },
     { ...conflict, id: 'adjacent', existingStay: { ...existingStay, checkInOn: '2027-12-20' } }
   ])
 

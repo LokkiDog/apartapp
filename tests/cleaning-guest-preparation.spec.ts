@@ -22,7 +22,8 @@ describe('cleaning guest preparation', () => {
     expect(service).toContain("source: 'type_default'")
     expect(service).toContain('prepared.guestCount !== current.guestCount')
     expect(service).toContain("origin: 'guest_count_change'")
-    expect(stays.match(/reconcileCleaningGuestPreparation\(actor, .+apartmentId\)/g)?.length).toBe(3)
+    expect(stays).toContain('await reconcileCleaningGuestPreparation(actor, existing.apartmentId)')
+    expect(stays).toContain('await reconcileCleaningGuestPreparation(actor, updated.apartmentId)')
   })
 
   it('keeps the linen plan safe and visible in the cleaning detail', () => {

@@ -2,9 +2,10 @@ import { and, eq } from 'drizzle-orm'
 import sharp from 'sharp'
 import { canAccessAssignedWork, canManageApartment, requireActor } from '../../../infrastructure/auth/actor'
 import { db } from '../../../infrastructure/database/client'
-import { apartments, attachments, cleaningProblems, tasks } from '../../../infrastructure/database/schema'
+import { attachments, cleaningProblems, tasks } from '../../../infrastructure/database/schema'
 import { CARD_PREVIEW_SUFFIX, fileStorage } from '../../../infrastructure/storage/local'
 import { inlineContentDisposition } from '../../../modules/attachment/content-disposition'
+import { requireCleaningPhotoApartment } from '../../../modules/cleaning/cleaning-apartment-photos.service'
 
 async function getCardPreview(storageKey: string) {
   const previewKey = `${storageKey}${CARD_PREVIEW_SUFFIX}`
@@ -25,9 +26,18 @@ async function getCardPreview(storageKey: string) {
 
 export default defineEventHandler(async event => {
   const actor = await requireActor(event)
-  const attachment = await db.query.attachments.findFirst({ where: and(eq(attachments.id, getRouterParam(event, 'id')!), eq(attachments.organizationId, actor.organizationId)) })
+  const query = getQuery(event)
+  const apartmentId = query.cleaningId === undefined ? undefined : await requireCleaningPhotoApartment(actor, query.cleaningId)
+  const attachment = await db.query.attachments.findFirst({
+    where: and(
+      eq(attachments.id, getRouterParam(event, 'id')!),
+      eq(attachments.organizationId, actor.organizationId),
+      apartmentId ? eq(attachments.entityType, 'apartment') : undefined,
+      apartmentId ? eq(attachments.entityId, apartmentId) : undefined
+    )
+  })
   if (!attachment) throw createError({ statusCode: 404, statusMessage: 'Файл не найден' })
-  if (!actor.roles.includes('administrator')) {
+  if (!apartmentId && !actor.roles.includes('administrator')) {
     const allowed = attachment.entityType === 'apartment'
       ? await canManageApartment(actor, attachment.entityId)
       : attachment.entityType === 'cleaning_problem'
@@ -35,7 +45,7 @@ export default defineEventHandler(async event => {
       : await db.query.tasks.findFirst({ where: and(eq(tasks.id, attachment.entityId), eq(tasks.organizationId, actor.organizationId)) }).then(task => Boolean(task && canAccessAssignedWork(actor, task.assigneeId)))
     if (!allowed) throw createError({ statusCode: 403, statusMessage: 'Нет доступа к файлу' })
   }
-  const isCardPreview = getQuery(event).variant === 'card'
+  const isCardPreview = query.variant === 'card'
   const etag = `"${attachment.id}-${isCardPreview ? 'card-v1' : 'original'}"`
   setHeader(event, 'cache-control', 'private, no-store')
   setHeader(event, 'etag', etag)

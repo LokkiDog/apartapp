@@ -8,25 +8,25 @@ import PhotoViewer from '../src/shared/ui/PhotoViewer.vue'
 
 const Modal = defineComponent({
   inheritAttrs: false,
-  props: ['open'],
+  props: ['open', 'fullscreen'],
   emits: ['update:open'],
   template: `
     <div>
       <div @click="$emit('update:open', true)"><slot /></div>
-      <div v-if="open" role="dialog">
+      <div v-if="open" role="dialog" :data-fullscreen="fullscreen">
         <slot name="content" :close="() => $emit('update:open', false)" />
       </div>
     </div>
   `
 })
 
-function viewer() {
+function viewer(gallery?: InstanceType<typeof PhotoViewer>['$props']['gallery']) {
   return mount(PhotoViewer, {
-    props: { src: '/photos/original.jpg', alt: 'window.jpg' },
+    props: { src: '/photos/original.jpg', alt: 'window.jpg', gallery },
     slots: { default: '<img src="/photos/thumbnail.webp" alt="">' },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'ru', messages: { ru } })],
-      stubs: { UModal: Modal, UButton: { template: '<button><slot /></button>' } }
+      stubs: { UModal: Modal, UButton: { template: '<button><slot /></button>' }, UIcon: true }
     }
   })
 }
@@ -46,6 +46,87 @@ it('loads the original on demand and lets users close and reopen after a load er
 
   await thumbnail.trigger('click')
   expect(view.get('[role=dialog] img').attributes('alt')).toBe('window.jpg')
+  view.unmount()
+})
+
+const galleryPhotos = [
+  { src: '/photos/living-room.jpg', thumbnailSrc: '/photos/living-room.webp', alt: 'Living room' },
+  { src: '/photos/bedroom.jpg', thumbnailSrc: '/photos/bedroom.webp', alt: 'Bedroom' }
+]
+
+it('shows thumbnails first, starts from the selected original and can return to the grid', async () => {
+  const view = viewer({ photos: galleryPhotos, apartmentName: 'A101', status: 'success', emptyLabel: 'Empty' })
+  await view.get('button').trigger('click')
+  const dialog = view.get('[role=dialog]')
+  expect(dialog.attributes('data-fullscreen')).toBe('false')
+  expect(dialog.findAll('img').map(img => img.attributes('src'))).toEqual(galleryPhotos.map(photo => photo.thumbnailSrc))
+
+  await dialog.findAll('.photo-gallery__thumb img')[1]!.trigger('error')
+  expect(dialog.findAll('.photo-gallery__thumb')).toHaveLength(2)
+  await dialog.findAll('.photo-gallery__thumb')[1]!.trigger('click')
+  expect(dialog.attributes('data-fullscreen')).toBe('true')
+  expect(view.get('.photo-viewer__image').attributes('src')).toBe(galleryPhotos[1]!.src)
+  expect(view.get('[aria-live=polite]').text()).toBe('2 из 2')
+  await view.get('[data-photo-back]').trigger('click')
+  expect(dialog.attributes('data-fullscreen')).toBe('false')
+  expect(view.find('.photo-viewer__image').exists()).toBe(false)
+
+  await dialog.get('.photo-gallery__thumb').trigger('click')
+  expect(view.get('.photo-viewer__image').attributes('src')).toBe(galleryPhotos[0]!.src)
+  await view.get('.photo-viewer').trigger('keydown', { key: 'Escape' })
+  expect(dialog.attributes('data-fullscreen')).toBe('false')
+  expect(dialog.findAll('.photo-gallery__thumb')).toHaveLength(2)
+  view.unmount()
+})
+
+it('opens the gallery on demand, zooms and resets zoom when navigating', async () => {
+  const view = viewer({ photos: galleryPhotos, status: 'success', emptyLabel: 'Empty' })
+  expect(view.find('[role=dialog]').exists()).toBe(false)
+  await view.get('button').trigger('click')
+  await view.get('.photo-gallery__thumb').trigger('click')
+  await view.get('.photo-viewer__image').trigger('load')
+  await view.get(`button[aria-label="${ru.common.zoomInPhoto}"]`).trigger('click')
+  expect(view.get('.photo-viewer__image').attributes('style')).toContain('scale(1.5)')
+
+  await view.get('.photo-viewer').trigger('keydown', { key: 'ArrowRight' })
+  expect(view.get('.photo-viewer__image').attributes('src')).toBe(galleryPhotos[1]!.src)
+  expect(view.get('.photo-viewer__image').attributes('style') ?? '').not.toContain('scale(')
+  expect(view.get('[aria-live=polite]').text()).toBe('2 из 2')
+
+  const stage = view.get('.photo-viewer__stage')
+  const touch = { pointerId: 1, pointerType: 'touch', isPrimary: true }
+  await stage.trigger('pointerdown', { ...touch, clientX: 50, clientY: 100 })
+  await stage.trigger('pointerup', { ...touch, clientX: 150, clientY: 100 })
+  expect(view.get('.photo-viewer__image').attributes('src')).toBe(galleryPhotos[0]!.src)
+
+  await view.get('.photo-viewer__image').trigger('load')
+  await stage.trigger('pointerdown', { ...touch, clientX: 50, clientY: 100 })
+  await stage.trigger('pointerdown', { ...touch, pointerId: 2, isPrimary: false, clientX: 100, clientY: 100 })
+  await stage.trigger('pointermove', { ...touch, pointerId: 2, isPrimary: false, clientX: 150, clientY: 100 })
+  expect(view.get('.photo-viewer__image').attributes('style')).toContain('scale(2)')
+  await stage.trigger('pointerup', { ...touch, pointerId: 2, isPrimary: false, clientX: 150, clientY: 100 })
+  await stage.trigger('pointerup', { ...touch, clientX: 50, clientY: 200 })
+  expect(view.find('[role=dialog]').exists()).toBe(true)
+  view.unmount()
+})
+
+it('handles gallery loading, no photos, retry and a failed single photo', async () => {
+  const emptyLabel = 'No photos for this apartment'
+  const view = viewer({ photos: [], status: 'pending', emptyLabel })
+  await view.get('button').trigger('click')
+  expect(view.get('[role=status]').text()).toBe(ru.common.photoLoading)
+  await view.setProps({ gallery: { photos: [], status: 'error', emptyLabel } })
+  await view.get('button:not([aria-label])').trigger('click')
+  expect(view.emitted('retry')).toHaveLength(1)
+  await view.setProps({ gallery: { photos: [], status: 'success', emptyLabel } })
+  expect(view.get('[role=status]').text()).toBe(emptyLabel)
+  await view.setProps({ gallery: { photos: galleryPhotos.slice(0, 1), status: 'success', emptyLabel } })
+  await view.get('.photo-gallery__thumb').trigger('click')
+  expect(view.find('[aria-live=polite]').exists()).toBe(false)
+  await view.get('.photo-viewer__image').trigger('error')
+  await view.get('.photo-viewer__stage button').trigger('click')
+  expect(view.emitted('retry')).toHaveLength(1)
+  expect(view.get('.photo-viewer__image').attributes('src')).toBe(galleryPhotos[0]!.src)
   view.unmount()
 })
 
