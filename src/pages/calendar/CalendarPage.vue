@@ -71,6 +71,7 @@ const bookingFiltersSchema = z.object({
     hotelId: z.string().catch('all'),
     apartmentIds: z.array(z.string()).catch([])
   }).catch(() => ({ scope: 'all' as const, hotelId: 'all', apartmentIds: [] })),
+  onlyMine: z.boolean().catch(false),
   onlyVika: z.boolean().catch(false),
   agendaStatuses: agendaStatusesSchema
 })
@@ -89,7 +90,12 @@ const bookingView = computed<BookingView>(() => preferences.layout === 'calendar
 const calendarLayout = computed({ get: () => preferences.calendarLayout, set: value => { preferences.calendarLayout = value } })
 const filtersOpen = ref(false)
 const effectivePeriod = computed(() => calendarLayout.value === 'grid' ? 'month' : calendarPeriod.value)
-const activeFilterCount = computed(() => Number(propertyScope.value.scope !== 'all') + Number(onlyVika.value) + Number(bookingView.value === 'dates' && filters.value.agendaStatuses.length !== allAgendaStatuses.length))
+const activeFilterCount = computed(() =>
+  Number(propertyScope.value.scope !== 'all') +
+  Number(filters.value.onlyMine) +
+  Number(onlyVika.value) +
+  Number(bookingView.value === 'dates' && filters.value.agendaStatuses.length !== allAgendaStatuses.length)
+)
 const periodOptions = computed(() => [{ label: t('calendar.month'), value: 'month' }, { label: t('calendar.week'), value: 'week' }, { label: t('calendar.day'), value: 'day' }])
 const eventOptions = computed(() => [{ label: t('calendar.stays'), value: 'stays' }, { label: t('calendar.bookingsAndDepartures'), value: 'events' }])
 const eventMode = computed({ get: () => eventsOnly.value ? 'events' : 'stays', set: value => { eventsOnly.value = value === 'events' } })
@@ -171,13 +177,26 @@ const onlyVika = computed({
   get: () => Boolean(isAdministrator.value && vikaAccount.value && filters.value.onlyVika),
   set: value => { filters.value.onlyVika = value }
 })
+const waitingForVika = computed(() => isAdministrator.value && filters.value.onlyVika &&
+  (membersStatus.value === 'idle' || membersStatus.value === 'pending'))
+const ownerFilterActive = computed(() => filters.value.onlyMine || onlyVika.value || waitingForVika.value)
+const ownerFilterIds = computed(() => [
+  filters.value.onlyMine ? user.value?.id : undefined,
+  onlyVika.value ? vikaAccount.value?.id : undefined
+].filter(id => id !== undefined))
+
+function matchesOwnerFilters(managers: Stay['apartment']['managers']) {
+  return !waitingForVika.value && ownerFilterIds.value.every(id => managers?.some(manager => manager.id === id))
+}
+
 const range = computed(() => bookingCalendarRange(calendarLayout.value, calendarPeriod.value, cursor.value))
 const scopeReady = computed(() => isPropertyScopeReady(propertyScope.value))
 const stayQuery = computed(() => {
   if (!filterStorageKey.value || restoredFilterKey.value !== filterStorageKey.value) return null
-  if (isAdministrator.value && filters.value.onlyVika && (membersStatus.value === 'idle' || membersStatus.value === 'pending')) return null
+  if (waitingForVika.value) return null
   return {
     ...propertyScopeQuery(propertyScope.value),
+    ...(filters.value.onlyMine ? { onlyMine: true } : {}),
     ...(onlyVika.value ? { onlyVika: true } : {}),
     ...(bookingView.value !== 'calendar'
       ? { from: historyDays.value ? stayHistoryQueryFrom(todayKey(), historyDays.value) : stayAgendaQueryFrom(todayKey()), includeUncleaned: true }
@@ -207,11 +226,14 @@ const formServices = computed<SpecialServiceOption[]>(() => {
   }
   return [...available.values()]
 })
-const visibleApartments = computed(() => filterApartmentsByScope(apartments.value ?? [], propertyScope.value))
 const ownApartments = computed(() => {
   const userId = user.value?.id
   return userId ? (apartments.value ?? []).filter(apartment => apartment.managers.some(manager => manager.id === userId)) : []
 })
+const visibleApartments = computed(() => filterApartmentsByScope(
+  (apartments.value ?? []).filter(apartment => matchesOwnerFilters(apartment.managers)),
+  propertyScope.value
+))
 const canCreateStays = computed(() => canEditStays.value && ownApartments.value.length > 0)
 const moveDestinations = computed(() => ownApartments.value.filter(apartment =>
   apartment.status === 'active' && apartment.id !== editingStay.value?.apartmentId
@@ -231,14 +253,8 @@ const formApartments = computed(() => {
     ?? { ...stay.apartment, id: stay.apartmentId }
   return apartmentMoveRestriction.value ? [currentApartment] : [currentApartment, ...moveDestinations.value]
 })
-const calendarStays = computed(() => {
-  const bookings = stays.value ?? []
-  if (bookingView.value !== 'dates' || !onlyVika.value) return bookings
-
-  // Filter the last response before grouping while the updated query is loading.
-  const vikaId = vikaAccount.value?.id
-  return vikaId ? bookings.filter(stay => stay.apartment.managers?.some(manager => manager.id === vikaId)) : []
-})
+// Filter the last response before grouping while the updated query is loading.
+const calendarStays = computed(() => (stays.value ?? []).filter(stay => matchesOwnerFilters(stay.apartment.managers)))
 async function refreshStayDetails() {
   await refresh()
   const stayId = selectedStay.value?.id
@@ -627,9 +643,12 @@ async function saveStay() {
               :scope-label="t('calendar.show')"
               class="calendar-controls__scope"
             />
-            <UFormField v-if="isAdministrator" :help="!vikaAccount ? t('calendar.onlyVikaHint') : undefined">
-              <UCheckbox v-model="onlyVika" :label="t('calendar.onlyVika')" :disabled="!vikaAccount" class="min-h-11" />
-            </UFormField>
+            <div class="grid gap-1">
+              <UCheckbox v-model="filters.onlyMine" :label="t('calendar.onlyMine')" class="min-h-11" />
+              <UFormField v-if="isAdministrator" :help="!vikaAccount ? t('calendar.onlyVikaHint') : undefined">
+                <UCheckbox v-model="onlyVika" :label="t('calendar.onlyVika')" :disabled="!vikaAccount" class="min-h-11" />
+              </UFormField>
+            </div>
             <UFormField v-if="bookingView === 'dates'" :label="t('calendar.eventTypes')" class="calendar-settings__event-types">
               <USelect v-model="filters.agendaStatuses" :items="agendaStatusOptions" multiple class="w-full" />
             </UFormField>
@@ -637,7 +656,7 @@ async function saveStay() {
     </USlideover>
 
     <div class="bookings-content" :class="{ 'bookings-content--calendar': bookingView === 'calendar' }">
-    <div v-if="status === 'pending'" class="bookings-loading grid gap-3" role="status" :aria-label="t('common.pageLoading')"><USkeleton v-for="item in 6" :key="item" class="h-20 rounded-2xl" /></div>
+    <div v-if="status === 'pending' || waitingForVika" class="bookings-loading grid gap-3" role="status" :aria-label="t('common.pageLoading')"><USkeleton v-for="item in 6" :key="item" class="h-20 rounded-2xl" /></div>
 
     <UAlert v-if="staysError" color="error" orientation="horizontal" role="alert" :description="t('common.error')"><template #actions><UButton color="error" variant="ghost" @click="refresh()">{{ t('bookingWorkspace.retry') }}</UButton></template></UAlert>
     <EmptyState v-else-if="!scopeReady" icon="i-lucide-list-filter" :title="t('calendar.chooseScope')" :description="t('scope.loadErrorDescription')" />
@@ -692,7 +711,7 @@ async function saveStay() {
         </template>
       </UCollapsible>
     </div>
-    <EmptyState v-else-if="bookingView === 'dates' && !historyDays && !uncleanedPastStays.length && !historyStays.length" icon="i-lucide-calendar-check-2" :title="t('calendar.eventTypes')" :description="t('calendar.chooseScope')"><template #actions><UButton :disabled="!canCreateStays" @click="openCreate">{{ t('calendar.newBooking') }}</UButton><p v-if="!canCreateStays" class="text-sm text-[var(--color-muted)]">{{ t('calendar.noOwnedApartments') }}</p></template></EmptyState>
+    <EmptyState v-else-if="bookingView === 'dates' && !waitingForVika && !historyDays && !uncleanedPastStays.length && !historyStays.length" icon="i-lucide-calendar-check-2" :title="t(ownerFilterActive ? 'calendar.noBookings' : 'calendar.eventTypes')" :description="ownerFilterActive ? undefined : t('calendar.chooseScope')"><template #actions><UButton :disabled="!canCreateStays" @click="openCreate">{{ t('calendar.newBooking') }}</UButton><p v-if="!canCreateStays" class="text-sm text-[var(--color-muted)]">{{ t('calendar.noOwnedApartments') }}</p></template></EmptyState>
 
     <template v-if="bookingView === 'dates' && (historyDays || (!isAdministrator && historyStays.length))">
       <StayBookingsPanel :stays="historyStays" :title="t('calendarHistoryExtra.pastTitle')" group-by="date" row-variant="agenda" :can-edit="canEditStays" :can-delete="canDeleteStays" :can-manage-cleaning="isAdministrator" :empty-label="t('calendarHistoryExtra.pastEmpty')" collapsible small-chevron @open="openDetails" @edit="openEdit" @delete="openDelete" />
@@ -704,7 +723,7 @@ async function saveStay() {
       <StayBookingsPanel :stays="historyStays" :title="t('calendarHistoryExtra.pastTitle')" group-by="apartment" row-variant="apartment" :can-edit="canEditStays" :can-delete="canDeleteStays" :can-manage-cleaning="isAdministrator" :empty-label="t('calendarHistoryExtra.pastEmpty')" collapsible small-chevron @open="openDetails" @edit="openEdit" @delete="openDelete" />
     </template>
     <UButton v-if="scopeReady && bookingView === 'apartments' && visibleApartments.length" color="neutral" variant="soft" block :loading="historyLoading" icon="i-lucide-history" class="min-h-11 active:scale-[0.96] transition-transform" @click="loadMoreHistory">{{ historyDays ? t('calendarHistoryExtra.loadMorePast') : t('calendarHistoryExtra.pastTitle') }}</UButton>
-    <EmptyState v-if="bookingView === 'apartments' && !visibleApartments.length" icon="i-lucide-building-2" :title="t('scope.apartmentsLabel')" :description="t('scope.loadErrorDescription')" />
+    <EmptyState v-if="bookingView === 'apartments' && !waitingForVika && !visibleApartments.length" icon="i-lucide-building-2" :title="t(ownerFilterActive ? 'calendar.noBookings' : 'scope.apartmentsLabel')" :description="!ownerFilterActive || apartmentsError ? t('scope.loadErrorDescription') : undefined" />
 
     <div v-else-if="bookingView === 'calendar' && calendarLayout === 'timeline' && scopeReady && !staysError && visibleApartments.length" ref="calendarBoardRef" class="calendar-board surface">
       <div class="calendar-week-grid booking-timeline" :class="{ 'calendar-week-grid--day': calendarPeriod === 'day' }" :style="{ '--timeline-days': String(calendarDays.length), '--timeline-day-width': calendarPeriod === 'month' ? '64px' : '88px' }">
@@ -755,9 +774,9 @@ async function saveStay() {
         </template>
       </div>
     </div>
-    <EmptyState v-else-if="bookingView === 'calendar' && calendarLayout === 'timeline' && scopeReady && !staysError" icon="i-lucide-building-2" :title="t('scope.apartmentsLabel')" :description="t('scope.loadErrorDescription')" />
+    <EmptyState v-else-if="bookingView === 'calendar' && calendarLayout === 'timeline' && scopeReady && !waitingForVika && !staysError" icon="i-lucide-building-2" :title="t(ownerFilterActive ? 'calendar.noBookings' : 'scope.apartmentsLabel')" :description="!ownerFilterActive || apartmentsError ? t('scope.loadErrorDescription') : undefined" />
 
-    <div v-else-if="bookingView === 'calendar' && calendarLayout === 'grid' && scopeReady && !staysError" ref="calendarMonthRef" class="calendar-month surface">
+    <div v-else-if="bookingView === 'calendar' && calendarLayout === 'grid' && scopeReady && !waitingForVika && !staysError" ref="calendarMonthRef" class="calendar-month surface">
       <div class="calendar-month-content">
         <div class="calendar-month-heading"><span v-for="day in monthWeekdayHeadings" :key="day">{{ weekday(day, true) }}</span></div>
 

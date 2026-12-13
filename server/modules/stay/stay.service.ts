@@ -40,6 +40,14 @@ export async function listStays(actor: Actor, query: StayListQuery = {}, stayId?
   if (managedIds) {
     if (!managedIds.length) return []
     criteria.push(inArray(stays.apartmentId, managedIds))
+  } else if (query.onlyMine) {
+    criteria.push(exists(db.select({ apartmentId: apartmentManagers.apartmentId })
+      .from(apartmentManagers)
+      .where(and(
+        eq(apartmentManagers.apartmentId, stays.apartmentId),
+        eq(apartmentManagers.organizationId, actor.organizationId),
+        eq(apartmentManagers.userId, actor.id)
+      ))))
   }
   if (query.onlyVika) {
     requireRole(actor, 'administrator')

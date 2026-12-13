@@ -197,11 +197,13 @@ describe('CRM contracts', () => {
     expect(cleaningUpdateSchema.safeParse({ ...tariff, cleanerIds: [], scheduledOn: '2026-01-10', urgencyOverride: 'yes' }).success).toBe(false)
   })
 
-  it('parses the optional uncleaned stay history flag', () => {
+  it('parses optional booking filter flags', () => {
     expect(stayListQuerySchema.parse({ from: '2026-08-01', includeUncleaned: 'true' }).includeUncleaned).toBe(true)
     expect(stayListQuerySchema.parse({ from: '2026-08-01', includeUncleaned: 'false' }).includeUncleaned).toBe(false)
     expect(stayListQuerySchema.parse({ onlyVika: 'true' }).onlyVika).toBe(true)
     expect(stayListQuerySchema.parse({ onlyVika: false }).onlyVika).toBe(false)
+    expect(stayListQuerySchema.parse({ onlyMine: 'true' }).onlyMine).toBe(true)
+    expect(stayListQuerySchema.parse({ onlyMine: 'false' }).onlyMine).toBe(false)
   })
 
   it('marks a cleaning urgent only when both departure and arrival exist', () => {
