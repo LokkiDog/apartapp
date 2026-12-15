@@ -19,7 +19,7 @@ withDefaults(defineProps<{
 const emit = defineEmits<{ edit: [stay: Stay]; delete: [stay: Stay] }>()
 
 const departureStyle = { backgroundColor: 'var(--calendar-departure-bg)', color: 'var(--calendar-departure-ink)', '--departure-color': 'var(--calendar-departure-ink)' }
-const arrivalStyle = { backgroundColor: 'var(--calendar-arrival-bg)', color: 'var(--calendar-arrival-ink)', borderLeftColor: 'var(--calendar-arrival-ink)' }
+const arrivalStyle = { backgroundColor: 'var(--color-primary)', color: 'var(--color-primary-ink)' }
 </script>
 
 <template>

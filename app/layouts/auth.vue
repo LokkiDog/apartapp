@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CrmBrandMark, LanguageSwitcher } from '#fsd/app'
+import { CrmBrandMark } from '#fsd/app'
 
 const { public: { brand } } = useRuntimeConfig()
 const isMagicMop = brand.id === 'magicmop'
@@ -9,7 +9,6 @@ const isMagicMop = brand.id === 'magicmop'
   <main class="auth-shell">
     <header class="auth-shell__header">
       <NuxtLink to="/login" class="brand-mark text-2xl"><CrmBrandMark /></NuxtLink>
-      <LanguageSwitcher :persist="false" labeled />
     </header>
 
     <div class="auth-shell__body">

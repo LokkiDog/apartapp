@@ -1,4 +1,36 @@
 {
+  "appearance": {
+    "loading": "ההגדרות בטעינה…",
+    "loadError": "טעינת הגדרות המראה נכשלה.",
+    "title": "מראה",
+    "configure": "התאמה אישית",
+    "retry": "טעינה חוזרת",
+    "reset": "איפוס",
+    "palettes": "ערכות צבעים",
+    "standard": "ברירת מחדל",
+    "graphite": "גרפיט",
+    "ocean": "אוקיינוס",
+    "lavender": "לבנדר",
+    "sand": "חול",
+    "background": "רקע והדגשה",
+    "canvas": "רקע היישום",
+    "surface": "כרטיסים ולוחות",
+    "primary": "הדגשה",
+    "text": "טקסט",
+    "ink": "טקסט ראשי",
+    "muted": "טקסט משני",
+    "scale": "גודל גופן",
+    "bookings": "הזמנות",
+    "arrival": "כניסה",
+    "staying": "שהייה",
+    "departure": "יציאה",
+    "calendar": "לוח שנה",
+    "today": "היום",
+    "hex": "יש להזין צבע בפורמט ‎#123ABC",
+    "contrast": "ניגודיות נמוכה בין הטקסט לרקע",
+    "fix": "תיקון ניגודיות",
+    "error": "השמירה נכשלה. נסו שוב."
+  },
     "aiAgents": {
       "guide": {
         "mobile": "יישום לנייד",
@@ -1122,6 +1154,7 @@
     "next": "תקופה הבאה",
     "byDates": "לפי תאריכים",
     "byApartments": "לפי דירות",
+    "byHotels": "לפי מלונות",
     "calendar": "לוח שנה",
     "month": "חודש",
     "week": "שבוע",
@@ -1286,10 +1319,8 @@
     "administrator": "מנהל מערכת"
   },
   "calendarHistoryExtra": {
-    "uncleanedTitle": "ללא ניקיון",
-    "pastTitle": "הזמנות קודמות",
-    "loadMorePast": "הצגת 10 ימים נוספים",
-    "pastEmpty": "אין הזמנות קודמות בתקופה זו"
+    "showUncleaned": "הצגת ״ללא ניקיון״",
+    "uncleanedTitle": "ללא ניקיון"
   },
   "linenAction": {
     "collected": "נאסף"
@@ -1338,8 +1369,14 @@
     "grid": "לוח חודשי",
     "filters": "מסננים",
     "newBooking": "הזמנה חדשה",
+    "newBookingForApartment": "יצירת הזמנה עבור {apartment}",
     "booking": "הזמנה",
     "period": "תקופה",
+    "quarter": "רבעון",
+    "year": "שנה",
+    "periodStart": "התחלה",
+    "periodEnd": "סיום",
+    "emptyPeriod": "אין שהיות בתקופה הזו",
     "events": "סוג אירוע",
     "retry": "נסה שוב"
   },
@@ -1415,6 +1452,7 @@
     "description": "העדכונים ב־{brand}, לפי גרסאות.",
     "version": "גרסה {version}",
     "titles": {
+      "bookingPeriodsAndAppearance": "טווחי הזמנות ועיצוב המערכת",
       "checklistsCleaningPhotosAndBookingMoves": "רשימות תיוג, תמונות בניקיונות והעברת הזמנות",
       "accountAndWork": "פרופיל, אבטחה וכלי עבודה",
       "unifiedInterface": "ממשק אחיד ב־{brand}",
@@ -1428,6 +1466,15 @@
       "fixed": "תוקן"
     },
     "items": {
+      "bookingPeriodFilter": "{highlight} ברשימת ההזמנות מאפשר לבחור טווח תאריכים או את החודש, הרבעון או השנה הנוכחיים במלואם. מוצגות הזמנות קודמות ועתידיות עם לפחות לילה אחד בטווח.",
+      "bookingHotelGroups": "{highlight} מציג את הדירות תחת שמות המלונות ופועל יחד עם מסנני ההזמנות. הבחירה נשמרת בדפדפן.",
+      "bookingFromApartment": "{highlight}. לחיצה על כפתור הפלוס ברשימות לפי דירה ולפי מלון פותחת טופס שבו הדירה כבר נבחרה.",
+      "personalAppearance": "{highlight} זמין מראש המסך ומדף הפרופיל. אפשר לבחור ערכת צבעים, לשנות צבעים וקנה מידה, לראות תצוגה מקדימה ולשמור את ההגדרות בחשבון.",
+      "calendarStayAppearance": "{highlight} מופיעים בצבע ההדגשה של ערכת העיצוב. כל פס מתחיל בתוך תא יום ההגעה, ויש רווח בין הזמנות כשההגעה והעזיבה באותו יום. סופי שבוע מוצגים כמו שאר הימים.",
+      "bookingListSettings": "{highlight} קומפקטית יותר. קל יותר לראות את התאריכים ואת מספר האורחים, ובהגדרות הרשימה אפשר לבחור סוגי אירועים ולהציג הזמנות ללא ניקיון.",
+      "clientModulePanel": "{highlight} מרוכזים בלוח נפרד המציג את מספר המודולים הפעילים. מנהלי מערכת יכולים להגדיר לכל חברה את סימון ויקה ואת המסנן ״רק של ויקה״.",
+      "profileLanguage": "{highlight} נבחרת בפרופיל. השפה שנשמרה מופעלת בכניסה לחשבון.",
+      "rowInteractionSpacing": "{highlight} כוללת ריווח פנימי רחב יותר במשימות, בהוצאות, בכרטיסי אורחים, בהגדרות וברשימות תיוג.",
       "cleaningApartmentGallery": "{highlight}. לחיצה על הסמל ליד שם הדירה פותחת תצוגת תמונות גדולה. בחרו תמונה כדי לדפדף ולהגדיל במסך מלא. אפשר לחזור לתצוגת התמונות מתוך המציג.",
       "checklistLibrary": "{highlight} בהגדרות. אפשר ליצור תבניות ולשייך אותן לסוגי דירות או לדירות בודדות, וגם לבחור רשימה שמורה לניקיון או למשימה.",
       "bookingApartmentMove": "{highlight} לדירה פעילה אחרת שבבעלותכם זמינה בטופס העריכה להזמנה שנוצרה במערכת, כל עוד לא שויך אליה ניקיון. חיובים על שירותי אורחים עוברים יחד עם ההזמנה.",
@@ -1479,6 +1526,15 @@
       "apartmentLinenSetting": "{highlight}. הגדרת איסוף הכביסה האוטומטי נשמרת כשפותחים שוב את כרטיס הדירה."
     },
     "highlights": {
+      "bookingPeriodFilter": "סינון לפי תאריכים",
+      "bookingHotelGroups": "קיבוץ לפי מלון",
+      "bookingFromApartment": "יצירת הזמנה משורת הדירה",
+      "personalAppearance": "עיצוב אישי",
+      "calendarStayAppearance": "פסי ההזמנות בלוח השנה",
+      "bookingListSettings": "רשימת ההזמנות",
+      "clientModulePanel": "מודולים של הלקוח",
+      "profileLanguage": "שפת הממשק",
+      "rowInteractionSpacing": "הדגשת שורות אינטראקטיביות",
       "cleaningApartmentGallery": "תמונות הדירה בכרטיס הניקיון",
       "checklistLibrary": "ספריית רשימות תיוג",
       "bookingApartmentMove": "העברת הזמנה",

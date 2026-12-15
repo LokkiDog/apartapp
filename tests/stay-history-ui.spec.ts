@@ -2,23 +2,20 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 describe('stay history UI', () => {
-  it('renders history and uncleaned panels in both list modes', () => {
+  it('renders period results and the operational cleaning warning in the list', () => {
     const page = readFileSync('src/pages/calendar/CalendarPage.vue', 'utf8')
     const panel = readFileSync('src/pages/calendar/StayBookingsPanel.vue', 'utf8')
     const row = readFileSync('src/pages/calendar/StayBookingRow.vue', 'utf8')
 
-    expect(page).toContain("bookingView === 'dates' && (historyDays || (!isAdministrator && historyStays.length))")
-    expect(page).toContain("bookingView === 'apartments' && (historyDays || (!isAdministrator && historyStays.length))")
+    expect(page).toContain(':stays="periodStays"')
     expect(page).toContain("t('calendarHistoryExtra.uncleanedTitle')")
-    expect(page).toContain('collapsible')
     expect(page).toContain('warning')
-    expect(page).toContain('historyLoading')
-    expect(panel).toContain("groupBy: 'date' | 'apartment'")
+    expect(page).toContain('@apply="applyPeriod"')
+    expect(panel).toContain("groupBy: 'date' | 'apartment' | 'hotel'")
     expect(panel).toContain('rowVariant')
     expect(panel).toContain('StayBookingRow')
-    expect(panel).toContain('collapsible?: boolean')
     expect(panel).toContain('warning?: boolean')
-    expect(panel).toContain('<UCollapsible v-if="collapsible" :default-open="true">')
+    expect(panel).toContain('<UCollapsible v-model:open="expanded">')
     expect(panel).toContain("'stay-bookings-panel--warning': warning")
     expect(panel).toContain('stay-bookings-panel__header--toggle')
     expect(row).toContain("variant: 'agenda' | 'apartment'")
@@ -27,7 +24,7 @@ describe('stay history UI', () => {
     expect(row).toContain('stayCleaningHref(stay)')
     expect(row).toContain('stay.childCount > 0')
     expect(row).toContain("`${adults} · ${t('calendar.children')}: ${stay.childCount}`")
-    expect(row.match(/guestBreakdownLabel\(stay\)/g)).toHaveLength(3)
+    expect(row.match(/guestBreakdownLabel\(stay\)/g)).toHaveLength(1)
     expect(row.match(/:cash-amount-eur="stay\.cashAmountEur" :cash-task-state="stay\.cashTaskState"/g)).toHaveLength(2)
     const icons = readFileSync('src/pages/calendar/StayServiceIcons.vue', 'utf8')
     expect(icons).toContain("typeof props.cashAmountEur === 'number' && props.cashAmountEur > 0")

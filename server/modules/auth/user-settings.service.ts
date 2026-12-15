@@ -24,7 +24,7 @@ export async function getUserSettings(actor: Actor, userId: string): Promise<Use
       .where(and(eq(authTokens.userId, member.id), eq(authTokens.type, 'invitation')))
     if (invitation?.sentAt) availableAt = invitationResendAvailableAt(invitation.sentAt).toISOString()
   }
-  return { ...member, invitationResendAvailableAt: availableAt }
+  return { ...member, isVika: actor.vikaEnabled === true && member.isVika, invitationResendAvailableAt: availableAt }
 }
 
 export async function updateUserName(actor: Actor, userId: string, name: string) {

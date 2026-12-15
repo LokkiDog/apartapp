@@ -107,7 +107,14 @@ function clearZeroAmount(event: FocusEvent) {
 </template>
 
 <style scoped>
+.manager-expense-category-toggle,
+.manager-expense-row__detail {
+  padding-inline: var(--row-inset);
+  border-radius: 8px;
+}
+
 .manager-expense-category-toggle {
+  padding-block: 6px;
   cursor: pointer;
   transition: background-color 150ms;
 }

@@ -7,7 +7,7 @@ import type { Stay } from '#fsd/entities/stay'
 import type { Hotel } from '#fsd/entities/hotel'
 import type { DateValue } from '@internationalized/date'
 import { filterApartmentsByScope, isPropertyScopeReady, propertyScopeQuery, PropertyScopeFilter } from '#fsd/features/select-property-scope'
-import { apartmentCalendarColor, createFormValidator, formatDate, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
+import { createFormValidator, formatDate, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
 import { useCurrentUser, useCurrentUserScope } from '#fsd/shared/auth'
 import { useNotificationState } from '#fsd/features/manage-notifications'
 import { DateRangeInput, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, ResponsiveFormDialog } from '#fsd/shared/ui'
@@ -19,10 +19,11 @@ import StayBookingsPanel from './StayBookingsPanel.vue'
 import IcalConflictPanel from './IcalConflictPanel.vue'
 import StayGuestSelection from './StayGuestSelection.vue'
 import { useI18n } from 'vue-i18n'
-import { assignMonthWeekLanes, type CalendarStaySegment } from './model/calendar-timeline'
+import { assignMonthWeekLanes, staySegmentGridStyle } from './model/calendar-timeline'
 import { createCalendarEventMarkers } from './model/calendar-event-markers'
 import { bookingsForApartment, bookingCalendarRange, restoreBookingPreferences, shiftCalendarCursor, type BookingPreferences, type BookingView, type CalendarPeriod } from './model/calendar-view'
-import { createStayAgenda, filterStayAgenda, isPastStay, stayAgendaQueryFrom, stayHistoryQueryFrom, type StayAgendaStatus } from './model/stay-agenda'
+import { createStayAgenda, filterStayAgenda, isPastStay, stayAgendaQueryFrom, type StayAgendaStatus } from './model/stay-agenda'
+import { bookingPeriodQuery, bookingPeriodSchema, currentBookingPeriod, staysInBookingPeriod, type BookingPeriod } from './model/booking-period'
 import { importedStayInputSchema, stayInputSchema } from '@contracts/crm'
 import type { GuestSummary } from '@contracts/guests'
 import { z } from 'zod'
@@ -54,6 +55,7 @@ const user = useCurrentUser()
 const userScope = useCurrentUserScope()
 const route = useRoute()
 const notificationState = useNotificationState()
+const sofiaDate = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Sofia' })
 const { locale } = useI18n()
 const { formatMoney } = useMoneyFormat()
 const { t } = useI18n()
@@ -73,7 +75,10 @@ const bookingFiltersSchema = z.object({
   }).catch(() => ({ scope: 'all' as const, hotelId: 'all', apartmentIds: [] })),
   onlyMine: z.boolean().catch(false),
   onlyVika: z.boolean().catch(false),
-  agendaStatuses: agendaStatusesSchema
+  showUncleaned: z.boolean().catch(true),
+  uncleanedExpanded: z.boolean().catch(true),
+  agendaStatuses: agendaStatusesSchema,
+  period: bookingPeriodSchema.nullable().catch(null)
 })
 const filters = ref(bookingFiltersSchema.parse({}))
 const propertyScope = computed(() => filters.value.propertyScope)
@@ -87,14 +92,44 @@ const agendaStatusOptions = computed(() => [
 const preferencesKey = 'aparts.calendar.preferences-v2'
 const preferences = reactive<BookingPreferences>(restoreBookingPreferences(null, null, null, null))
 const bookingView = computed<BookingView>(() => preferences.layout === 'calendar' ? 'calendar' : preferences.grouping)
+const selectedPeriod = computed(() => bookingView.value === 'calendar' ? null : filters.value.period)
+function periodPresets() {
+  const today = todayKey()
+  return [
+    { label: t('calendar.month'), ...currentBookingPeriod(today, 1) },
+    { label: t('bookingWorkspace.quarter'), ...currentBookingPeriod(today, 3) },
+    { label: t('bookingWorkspace.year'), ...currentBookingPeriod(today, 12) }
+  ]
+}
+const selectedPeriodLabel = computed(() => {
+  const period = selectedPeriod.value
+  if (!period) return ''
+  return new Intl.DateTimeFormat(formatLocale.value, { dateStyle: 'medium', timeZone: 'UTC' })
+    .formatRange(dateFromKey(period.start), dateFromKey(period.end))
+})
+function applyPeriod(period: BookingPeriod | null) {
+  const parsed = bookingPeriodSchema.nullable().safeParse(period)
+  if (parsed.success) filters.value.period = parsed.data
+}
+const listByProperty = computed(() => bookingView.value === 'apartments' || bookingView.value === 'hotels')
+const panelGrouping = computed(() => bookingView.value === 'hotels' ? 'hotel' : bookingView.value === 'apartments' ? 'apartment' : 'date')
+const groupingOptions = computed(() => [
+  { label: t('calendar.byDates'), value: 'dates' as const },
+  { label: t('calendar.byApartments'), value: 'apartments' as const },
+  { label: t('calendar.byHotels'), value: 'hotels' as const }
+])
 const calendarLayout = computed({ get: () => preferences.calendarLayout, set: value => { preferences.calendarLayout = value } })
-const filtersOpen = ref(false)
+const toolbarPopover = ref<'filters' | 'settings' | null>(null)
+function setToolbarPopover(panel: 'filters' | 'settings', open: boolean) {
+  if (open) toolbarPopover.value = panel
+  else if (toolbarPopover.value === panel) toolbarPopover.value = null
+}
 const effectivePeriod = computed(() => calendarLayout.value === 'grid' ? 'month' : calendarPeriod.value)
 const activeFilterCount = computed(() =>
   Number(propertyScope.value.scope !== 'all') +
   Number(filters.value.onlyMine) +
   Number(onlyVika.value) +
-  Number(bookingView.value === 'dates' && filters.value.agendaStatuses.length !== allAgendaStatuses.length)
+  Number(Boolean(selectedPeriod.value))
 )
 const periodOptions = computed(() => [{ label: t('calendar.month'), value: 'month' }, { label: t('calendar.week'), value: 'week' }, { label: t('calendar.day'), value: 'day' }])
 const eventOptions = computed(() => [{ label: t('calendar.stays'), value: 'stays' }, { label: t('calendar.bookingsAndDepartures'), value: 'events' }])
@@ -116,8 +151,6 @@ const stayToDelete = ref<Stay | null>(null)
 const error = ref('')
 const apartmentError = ref('')
 const pending = ref(false)
-const historyDays = ref(0)
-const historyLoading = ref(false)
 const expandedMonthWeeks = ref(new Set<string>())
 const collapsedMonthMarkerDays = ref(new Set<string>())
 let lastTodayScrollContainer: HTMLElement | null = null
@@ -146,6 +179,7 @@ const canDeleteStays = computed(() => Boolean(user.value?.roles.some(role => ['a
 
 const isAdministrator = computed(() => Boolean(user.value?.roles.includes('administrator')))
 const canUseGuestDirectory = computed(() => isAdministrator.value && user.value?.guestsEnabled === true && !user.value.inSystem)
+const canUseVika = computed(() => isAdministrator.value && user.value?.vikaEnabled === true)
 watch([open, userScope], ([isOpen, scope], [, previousScope]) => {
   if (scope !== previousScope) open.value = false
   if (!isOpen || scope !== previousScope) {
@@ -169,15 +203,16 @@ const [
 ] = await Promise.all([
   useAsyncData('calendar-hotels', () => user.value ? $fetch<Hotel[]>('/api/hotels') : Promise.resolve([]), { server: false, default: () => [], watch: [user] }),
   useAsyncData('calendar-apartments', () => user.value ? $fetch<Apartment[]>('/api/apartments') : Promise.resolve([]), { server: false, default: () => [], watch: [user] }),
-  useAsyncData('calendar-users', () => isAdministrator.value ? $fetch<CalendarMember[]>('/api/users') : Promise.resolve([]), { server: false, default: () => [], watch: [user] }),
+  useAsyncData('calendar-users', () => canUseVika.value ? $fetch<CalendarMember[]>('/api/users') : Promise.resolve([]), { server: false, default: () => [], watch: [user] }),
   useAsyncData('calendar-services', () => user.value ? $fetch<SpecialServiceOption[]>('/api/special-services') : Promise.resolve([]), { server: false, default: () => [], watch: [user] })
 ])
 const vikaAccount = computed(() => (members.value ?? []).find(member => member.isVika) ?? null)
+const showVikaFilter = computed(() => canUseVika.value && vikaAccount.value?.id !== user.value?.id)
 const onlyVika = computed({
-  get: () => Boolean(isAdministrator.value && vikaAccount.value && filters.value.onlyVika),
+  get: () => Boolean(showVikaFilter.value && vikaAccount.value && filters.value.onlyVika),
   set: value => { filters.value.onlyVika = value }
 })
-const waitingForVika = computed(() => isAdministrator.value && filters.value.onlyVika &&
+const waitingForVika = computed(() => showVikaFilter.value && filters.value.onlyVika &&
   (membersStatus.value === 'idle' || membersStatus.value === 'pending'))
 const ownerFilterActive = computed(() => filters.value.onlyMine || onlyVika.value || waitingForVika.value)
 const ownerFilterIds = computed(() => [
@@ -194,13 +229,16 @@ const scopeReady = computed(() => isPropertyScopeReady(propertyScope.value))
 const stayQuery = computed(() => {
   if (!filterStorageKey.value || restoredFilterKey.value !== filterStorageKey.value) return null
   if (waitingForVika.value) return null
+  const dateQuery = bookingView.value === 'calendar'
+    ? { from: addDays(range.value.from, -1), to: range.value.to }
+    : selectedPeriod.value
+      ? bookingPeriodQuery(selectedPeriod.value)
+      : { from: stayAgendaQueryFrom(todayKey()), includeUncleaned: true }
   return {
     ...propertyScopeQuery(propertyScope.value),
     ...(filters.value.onlyMine ? { onlyMine: true } : {}),
     ...(onlyVika.value ? { onlyVika: true } : {}),
-    ...(bookingView.value !== 'calendar'
-      ? { from: historyDays.value ? stayHistoryQueryFrom(todayKey(), historyDays.value) : stayAgendaQueryFrom(todayKey()), includeUncleaned: true }
-      : { from: addDays(range.value.from, -1), to: range.value.to })
+    ...dateQuery
   }
 })
 const { data: stays, status, error: staysError, refresh } = await useAsyncData('calendar-stays', () => {
@@ -234,7 +272,8 @@ const visibleApartments = computed(() => filterApartmentsByScope(
   (apartments.value ?? []).filter(apartment => matchesOwnerFilters(apartment.managers)),
   propertyScope.value
 ))
-const canCreateStays = computed(() => canEditStays.value && ownApartments.value.length > 0)
+const creatableApartmentIds = computed(() => new Set(canEditStays.value ? ownApartments.value.map(apartment => apartment.id) : []))
+const canCreateStays = computed(() => creatableApartmentIds.value.size > 0)
 const moveDestinations = computed(() => ownApartments.value.filter(apartment =>
   apartment.status === 'active' && apartment.id !== editingStay.value?.apartmentId
 ))
@@ -254,7 +293,13 @@ const formApartments = computed(() => {
   return apartmentMoveRestriction.value ? [currentApartment] : [currentApartment, ...moveDestinations.value]
 })
 // Filter the last response before grouping while the updated query is loading.
-const calendarStays = computed(() => (stays.value ?? []).filter(stay => matchesOwnerFilters(stay.apartment.managers)))
+const calendarStays = computed(() => {
+  const { hotelId, apartmentIds } = propertyScopeQuery(propertyScope.value)
+  const selectedApartments = apartmentIds ? new Set(apartmentIds) : null
+  return (stays.value ?? []).filter(stay => matchesOwnerFilters(stay.apartment.managers)
+    && (!hotelId || stay.apartment.hotel.id === hotelId)
+    && (!selectedApartments || selectedApartments.has(stay.apartmentId)))
+})
 async function refreshStayDetails() {
   await refresh()
   const stayId = selectedStay.value?.id
@@ -270,9 +315,8 @@ const currentStays = computed(() => calendarStays.value.filter(stay => !isPastSt
 const uncleanedPastStays = computed(() => isAdministrator.value
   ? calendarStays.value.filter(stay => isPastStay(stay, todayKey()) && !stay.hasCleaning).sort((left, right) => left.checkOutOn.localeCompare(right.checkOutOn))
   : [])
-const historyStays = computed(() => calendarStays.value.filter(stay => isPastStay(stay, todayKey()) && (
-  !isAdministrator.value || stay.hasCleaning
-)).sort((left, right) => right.checkOutOn.localeCompare(left.checkOutOn) || right.checkInOn.localeCompare(left.checkInOn)))
+const showUncleanedPanel = computed(() => scopeReady.value && !selectedPeriod.value && filters.value.showUncleaned && bookingView.value !== 'calendar' && uncleanedPastStays.value.length > 0)
+const periodStays = computed(() => selectedPeriod.value ? staysInBookingPeriod(calendarStays.value, selectedPeriod.value) : [])
 const weekDays = computed(() => daysBetween(range.value.from, range.value.to))
 const monthDays = computed(() => daysBetween(range.value.from, range.value.to))
 const monthWeeks = computed(() => Array.from({ length: Math.ceil(monthDays.value.length / 7) }, (_, index) => monthDays.value.slice(index * 7, index * 7 + 7)))
@@ -300,6 +344,10 @@ onMounted(() => {
     eventsOnly.value = storedEventsOnly === 'true'
   } catch { /* Storage is optional. */ }
 
+  watch(preferences, value => {
+    try { localStorage.setItem(preferencesKey, JSON.stringify(value)) } catch { /* Storage is optional. */ }
+  }, { deep: true })
+
   watch(filterStorageKey, key => {
     restoredFilterKey.value = null
     let saved = bookingFiltersSchema.parse({})
@@ -317,10 +365,6 @@ onMounted(() => {
   }, { immediate: true, flush: 'sync' })
 })
 
-watch(preferences, value => {
-  if (import.meta.client) { try { localStorage.setItem(preferencesKey, JSON.stringify(value)) } catch { /* Storage is optional. */ } }
-}, { deep: true })
-
 watch(eventsOnly, value => {
   if (import.meta.client) { try { localStorage.setItem(eventsOnlyStorageKey, String(value)) } catch { /* Storage is optional. */ } }
 })
@@ -336,12 +380,13 @@ watch([bookingView, calendarLayout, calendarPeriod, cursor, eventsOnly, status],
   void scrollCalendarToToday()
 }, { flush: 'post' })
 
-function todayKey() {
-  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Sofia' }).format(new Date())
-}
+function todayKey() { return sofiaDate.format(new Date()) }
 function dateFromKey(value: string) { return new Date(`${value}T12:00:00Z`) }
 function addDays(value: string, amount: number) { const date = dateFromKey(value); date.setUTCDate(date.getUTCDate() + amount); return date.toISOString().slice(0, 10) }
 function daysBetween(from: string, to: string) { const days: string[] = []; for (let day = from; day < to; day = addDays(day, 1)) days.push(day); return days }
+function dayTone(day: string) {
+  return isToday(day) ? 'calendar-tone-today' : undefined
+}
 function isToday(day: string) { return day === todayKey() }
 function isCurrentMonth(day: string) { const current = dateFromKey(cursor.value); const date = dateFromKey(day); return current.getUTCMonth() === date.getUTCMonth() && current.getUTCFullYear() === date.getUTCFullYear() }
 async function scrollCalendarToToday() {
@@ -385,22 +430,14 @@ function isStayDateDisabled(date: DateValue) {
       ? day > stay.checkInOn && day < stay.checkOutOn
       : day >= stay.checkInOn && day < stay.checkOutOn)
 }
-function segmentGrid(segment: CalendarStaySegment<Stay>, lane?: number) { return { gridColumn: `${segment.startHalf + 1} / ${segment.endHalf + 1}`, ...(lane === undefined ? {} : { gridRow: String(lane + 1) }) } }
 function weekMarkerGrid(value: string) { const dayIndex = weekDays.value.indexOf(value); return { gridColumn: `${dayIndex * 2 + 1} / span 2` } }
 function monthMarkerEntries(day: string) { return calendarEventMarkers.value.filter(marker => marker.date === day) }
-function agendaDateLabel(day: string, compact = false) {
-  const today = todayKey()
-  const tomorrow = addDays(today, 1)
-  const formatted = new Intl.DateTimeFormat(formatLocale.value, {
-    ...(compact ? {} : { weekday: 'long' as const }),
+function agendaDateLabel(day: string) {
+  return new Intl.DateTimeFormat(formatLocale.value, {
     day: 'numeric',
     month: 'long',
-    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' as const }),
     timeZone: 'Europe/Sofia'
   }).format(dateFromKey(day))
-  if (day === today) return `${t('common.today')}, ${formatted.replace(/^./, letter => letter.toLowerCase())}`
-  if (day === tomorrow) return `${t('calendarExtra.tomorrow')}, ${formatted.replace(/^./, letter => letter.toLowerCase())}`
-  return formatted.replace(/^./, letter => letter.toUpperCase())
 }
 function agendaCategory(status: StayAgendaStatus) {
   return {
@@ -432,23 +469,13 @@ function monthWeekStyle(laneCount: number, expanded: boolean, hasToggle: boolean
     '--month-action-height': hasToggle ? '34px' : '0px'
   }
 }
-function eventStyle(stay: Stay) { const color = apartmentCalendarColor(stay.apartmentId); return { backgroundColor: color.background, color: color.foreground, '--departure-color': color.departure } }
+
 function shift(direction: number) { cursor.value = shiftCalendarCursor(effectivePeriod.value, cursor.value, direction) }
 function goToday() { cursor.value = todayKey(); lastTodayScrollKey = ''; void scrollCalendarToToday() }
-async function loadMoreHistory() {
-  if (historyLoading.value) return
-  historyLoading.value = true
-  historyDays.value += 10
-  try {
-    await refresh()
-  } finally {
-    historyLoading.value = false
-  }
-}
-function openCreate() {
-  if (!canCreateStays.value) return
+function openCreate(apartmentId?: string) {
+  if (!canCreateStays.value || (apartmentId && !creatableApartmentIds.value.has(apartmentId))) return
   editingStay.value = null
-  Object.assign(form, emptyStayForm())
+  Object.assign(form, emptyStayForm(), { apartmentId: apartmentId ?? '' })
   validation.reset()
   error.value = ''
   apartmentError.value = ''
@@ -592,7 +619,7 @@ async function saveStay() {
     <PageHeader v-if="bookingView !== 'calendar'" :title="t('calendar.title')">
       <template #actions>
         <div class="space-y-1 text-end">
-          <UButton icon="i-lucide-plus" :disabled="!canCreateStays" @click="openCreate">{{ t('calendar.newBooking') }}</UButton>
+          <UButton icon="i-lucide-plus" :disabled="!canCreateStays" @click="openCreate()">{{ t('calendar.newBooking') }}</UButton>
           <p v-if="!canCreateStays" class="text-xs text-[var(--color-muted)]">{{ t('calendar.noOwnedApartments') }}</p>
         </div>
       </template>
@@ -608,10 +635,7 @@ async function saveStay() {
           <UIcon name="i-lucide-calendar-days" class="bookings-toolbar__calendar-icon size-4" aria-hidden="true" />
         </UButton>
       </div>
-      <div v-if="bookingView !== 'calendar'" class="bookings-toolbar__subviews" role="group" :aria-label="t('bookingWorkspace.grouping')">
-        <UButton variant="ghost" :aria-pressed="preferences.grouping === 'dates'" @click="preferences.grouping = 'dates'"><span class="bookings-toolbar__label">{{ t('calendar.byDates') }}</span></UButton>
-        <UButton variant="ghost" :aria-pressed="preferences.grouping === 'apartments'" @click="preferences.grouping = 'apartments'"><span class="bookings-toolbar__label">{{ t('calendar.byApartments') }}</span></UButton>
-      </div>
+      <USelect v-if="bookingView !== 'calendar'" v-model="preferences.grouping" :items="groupingOptions" :aria-label="t('bookingWorkspace.grouping')" :ui="{ item: 'min-h-11 cursor-pointer', itemLabel: 'text-left' }" class="bookings-toolbar__grouping" />
       <div v-else class="bookings-toolbar__subviews" role="group" :aria-label="t('bookingWorkspace.calendarLayout')">
         <UButton variant="ghost" :aria-pressed="calendarLayout === 'timeline'" @click="calendarLayout = 'timeline'">{{ t('bookingWorkspace.timeline') }}</UButton>
         <UButton variant="ghost" :aria-pressed="calendarLayout === 'grid'" @click="calendarLayout = 'grid'">{{ t('bookingWorkspace.grid') }}</UButton>
@@ -627,33 +651,70 @@ async function saveStay() {
         <USelect v-model="eventMode" :items="eventOptions" :aria-label="t('bookingWorkspace.events')" class="bookings-toolbar__events" />
       </div>
       <div class="bookings-toolbar__actions">
-        <UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" class="bookings-toolbar__filter" :aria-label="t('bookingWorkspace.filters')" @click="filtersOpen = true"><span class="bookings-action-label">{{ t('bookingWorkspace.filters') }}</span><UBadge v-if="activeFilterCount" size="sm" color="primary" class="bookings-toolbar__filter-count">{{ activeFilterCount }}</UBadge></UButton>
-        <UButton v-if="bookingView === 'calendar'" icon="i-lucide-plus" :aria-label="t('bookingWorkspace.newBooking')" :disabled="!canCreateStays" :title="!canCreateStays ? t('calendar.noOwnedApartments') : undefined" @click="openCreate"><span class="bookings-action-label">{{ t('bookingWorkspace.newBooking') }}</span></UButton>
-      </div>
-    </div>
-    <USlideover :modal="true" :overlay="true" v-model:open="filtersOpen" :title="t('bookingWorkspace.filters')">
-      <template #body><div class="grid gap-5">
-            <PropertyScopeFilter
-              v-model:scope="propertyScope.scope"
-              v-model:hotel-id="propertyScope.hotelId"
-              v-model:apartment-ids="propertyScope.apartmentIds"
-              :hotels="hotels ?? []"
-              :apartments="apartments ?? []"
-              :apartments-error="Boolean(apartmentsError)"
-              :scope-label="t('calendar.show')"
-              class="calendar-controls__scope"
-            />
-            <div class="grid gap-1">
-              <UCheckbox v-model="filters.onlyMine" :label="t('calendar.onlyMine')" class="min-h-11" />
-              <UFormField v-if="isAdministrator" :help="!vikaAccount ? t('calendar.onlyVikaHint') : undefined">
-                <UCheckbox v-model="onlyVika" :label="t('calendar.onlyVika')" :disabled="!vikaAccount" class="min-h-11" />
+        <UPopover
+          :open="toolbarPopover === 'filters'"
+          @update:open="setToolbarPopover('filters', $event)"
+          :content="{ side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12 }"
+          :ui="{ content: 'bookings-toolbar-popover rounded-xl' }"
+        >
+          <UButton type="button" color="neutral" variant="ghost" icon="i-lucide-funnel" class="bookings-toolbar__filter" :aria-label="t('bookingWorkspace.filters')">
+            <span class="bookings-action-label">{{ t('bookingWorkspace.filters') }}</span>
+            <UBadge v-if="activeFilterCount" size="sm" color="primary" class="bookings-toolbar__filter-count">{{ activeFilterCount }}</UBadge>
+          </UButton>
+          <template #content>
+            <div class="grid gap-3 p-3" :aria-label="t('bookingWorkspace.filters')" role="group">
+              <PropertyScopeFilter
+                v-model:scope="propertyScope.scope"
+                v-model:hotel-id="propertyScope.hotelId"
+                v-model:apartment-ids="propertyScope.apartmentIds"
+                :hotels="hotels ?? []"
+                :apartments="apartments ?? []"
+                :apartments-error="Boolean(apartmentsError)"
+                :scope-label="t('nav.objects')"
+                stacked
+                class="calendar-controls__scope"
+              />
+              <UFormField v-if="bookingView !== 'calendar'" :label="t('bookingWorkspace.period')">
+                <DateRangeInput
+                  :start="filters.period?.start"
+                  :end="filters.period?.end"
+                  :start-label="t('bookingWorkspace.periodStart')"
+                  :end-label="t('bookingWorkspace.periodEnd')"
+                  :apply-label="t('common.show')"
+                  :presets="periodPresets()"
+                  @apply="applyPeriod"
+                />
+              </UFormField>
+              <div class="flex flex-wrap items-center gap-2">
+                <UCheckbox v-model="filters.onlyMine" :label="t('calendar.onlyMine')" class="min-h-11" />
+                <UButton v-if="showVikaFilter && (vikaAccount || membersStatus === 'success')" type="button" :color="onlyVika ? 'primary' : 'neutral'" :variant="onlyVika ? 'soft' : 'outline'" :aria-pressed="onlyVika" :disabled="!vikaAccount" @click="onlyVika = !onlyVika">
+                  {{ t('calendar.onlyVika') }}
+                </UButton>
+                <p v-if="showVikaFilter && !vikaAccount && membersStatus === 'success'" class="w-full text-xs text-muted">{{ t('calendar.onlyVikaHint') }}</p>
+              </div>
+            </div>
+          </template>
+        </UPopover>
+        <UPopover
+          v-if="bookingView !== 'calendar' && !selectedPeriod && (isAdministrator || bookingView === 'dates')"
+          :open="toolbarPopover === 'settings'"
+          :content="{ side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12 }"
+          :ui="{ content: 'bookings-toolbar-popover rounded-xl' }"
+          @update:open="setToolbarPopover('settings', $event)"
+        >
+          <UButton type="button" color="neutral" variant="ghost" icon="i-lucide-settings" class="min-h-11 min-w-11 justify-center" :aria-label="t('calendar.settings')" :title="t('calendar.settings')" />
+          <template #content>
+            <div class="grid gap-3 p-3" :aria-label="t('calendar.settings')" role="group">
+              <UCheckbox v-if="isAdministrator" v-model="filters.showUncleaned" :label="t('calendarHistoryExtra.showUncleaned')" class="min-h-11" />
+              <UFormField v-if="bookingView === 'dates'" :label="t('calendar.eventTypes')" class="calendar-settings__event-types">
+                <USelect v-model="filters.agendaStatuses" :items="agendaStatusOptions" multiple class="w-full" />
               </UFormField>
             </div>
-            <UFormField v-if="bookingView === 'dates'" :label="t('calendar.eventTypes')" class="calendar-settings__event-types">
-              <USelect v-model="filters.agendaStatuses" :items="agendaStatusOptions" multiple class="w-full" />
-            </UFormField>
-      </div></template>
-    </USlideover>
+          </template>
+        </UPopover>
+        <UButton v-if="bookingView === 'calendar'" icon="i-lucide-plus" :aria-label="t('bookingWorkspace.newBooking')" :disabled="!canCreateStays" :title="!canCreateStays ? t('calendar.noOwnedApartments') : undefined" @click="openCreate()"><span class="bookings-action-label">{{ t('bookingWorkspace.newBooking') }}</span></UButton>
+      </div>
+    </div>
 
     <div class="bookings-content" :class="{ 'bookings-content--calendar': bookingView === 'calendar' }">
     <div v-if="status === 'pending' || waitingForVika" class="bookings-loading grid gap-3" role="status" :aria-label="t('common.pageLoading')"><USkeleton v-for="item in 6" :key="item" class="h-20 rounded-2xl" /></div>
@@ -662,27 +723,54 @@ async function saveStay() {
     <EmptyState v-else-if="!scopeReady" icon="i-lucide-list-filter" :title="t('calendar.chooseScope')" :description="t('scope.loadErrorDescription')" />
 
     <StayBookingsPanel
-      v-if="scopeReady && bookingView !== 'calendar' && uncleanedPastStays.length"
+      v-if="showUncleanedPanel"
+      v-model:expanded="filters.uncleanedExpanded"
       :stays="uncleanedPastStays"
       :title="t('calendarHistoryExtra.uncleanedTitle')"
-      :group-by="bookingView === 'dates' ? 'date' : 'apartment'"
+      :group-by="panelGrouping"
       :row-variant="bookingView === 'dates' ? 'agenda' : 'apartment'"
       :can-edit="canEditStays"
       :can-delete="Boolean(user?.roles.includes('administrator'))"
       :can-manage-cleaning="isAdministrator"
-      collapsible
+      :creatable-apartment-ids="creatableApartmentIds"
       warning
+      @create="openCreate"
       @open="openDetails"
       @edit="openEdit"
       @delete="openDelete"
     />
 
-    <div v-if="bookingView === 'dates' && agendaDays.length" class="stay-agenda">
+    <template v-if="selectedPeriod">
+      <p class="px-1 text-sm text-[var(--color-muted)] tabular-nums">{{ selectedPeriodLabel }}</p>
+      <StayBookingsPanel
+        v-if="scopeReady && status === 'success' && !waitingForVika && !staysError"
+        :stays="periodStays"
+        :title="t('calendar.title')"
+        :group-by="panelGrouping"
+        :period-end="selectedPeriod.end"
+        row-variant="apartment"
+        :can-edit="canEditStays"
+        :can-delete="canDeleteStays"
+        :can-manage-cleaning="isAdministrator"
+        :creatable-apartment-ids="creatableApartmentIds"
+        :empty-label="t('bookingWorkspace.emptyPeriod')"
+        @create="openCreate"
+        @open="openDetails"
+        @edit="openEdit"
+        @delete="openDelete"
+      />
+    </template>
+
+    <div v-else-if="bookingView === 'dates' && agendaDays.length" class="stay-agenda">
       <UCollapsible v-for="(day, dayIndex) in agendaDays" :key="day.date" as="section" :default-open="dayIndex === 0" class="stay-agenda-day surface">
         <template #default="{ open }">
-          <button type="button" class="stay-agenda-day__header">
-            <div class="stay-agenda-day__date ">
-              <h2><span class="stay-agenda-day__date-full">{{ agendaDateLabel(day.date) }}</span><span class="stay-agenda-day__date-compact">{{ agendaDateLabel(day.date, true) }}</span></h2>
+          <button type="button" class="stay-agenda-day__header" :class="dayTone(day.date)">
+            <div class="stay-agenda-day__date">
+              <h2>
+                <UBadge v-if="isToday(day.date)" color="primary" variant="solid" size="sm">{{ t('common.today') }}</UBadge>
+                <UBadge v-else-if="day.date === addDays(todayKey(), 1)" color="neutral" variant="subtle" size="sm">{{ t('calendarExtra.tomorrow') }}</UBadge>
+                <time :datetime="day.date">{{ agendaDateLabel(day.date) }}</time>
+              </h2>
               <p class="stay-agenda-day__event-total">{{ agendaEventCount(day.totalCount) }}</p>
             </div>
             <div class="stay-agenda-day__controls">
@@ -711,38 +799,42 @@ async function saveStay() {
         </template>
       </UCollapsible>
     </div>
-    <EmptyState v-else-if="bookingView === 'dates' && !waitingForVika && !historyDays && !uncleanedPastStays.length && !historyStays.length" icon="i-lucide-calendar-check-2" :title="t(ownerFilterActive ? 'calendar.noBookings' : 'calendar.eventTypes')" :description="ownerFilterActive ? undefined : t('calendar.chooseScope')"><template #actions><UButton :disabled="!canCreateStays" @click="openCreate">{{ t('calendar.newBooking') }}</UButton><p v-if="!canCreateStays" class="text-sm text-[var(--color-muted)]">{{ t('calendar.noOwnedApartments') }}</p></template></EmptyState>
+    <EmptyState v-else-if="bookingView === 'dates' && !waitingForVika && !showUncleanedPanel" icon="i-lucide-calendar-check-2" :title="t(ownerFilterActive ? 'calendar.noBookings' : 'calendar.eventTypes')" :description="ownerFilterActive ? undefined : t('calendar.chooseScope')"><template #actions><UButton :disabled="!canCreateStays" @click="openCreate()">{{ t('calendar.newBooking') }}</UButton><p v-if="!canCreateStays" class="text-sm text-[var(--color-muted)]">{{ t('calendar.noOwnedApartments') }}</p></template></EmptyState>
 
-    <template v-if="bookingView === 'dates' && (historyDays || (!isAdministrator && historyStays.length))">
-      <StayBookingsPanel :stays="historyStays" :title="t('calendarHistoryExtra.pastTitle')" group-by="date" row-variant="agenda" :can-edit="canEditStays" :can-delete="canDeleteStays" :can-manage-cleaning="isAdministrator" :empty-label="t('calendarHistoryExtra.pastEmpty')" collapsible small-chevron @open="openDetails" @edit="openEdit" @delete="openDelete" />
-    </template>
-    <UButton v-if="scopeReady && bookingView === 'dates'" color="neutral" variant="soft" block :loading="historyLoading" icon="i-lucide-history" class="min-h-11 active:scale-[0.96] transition-transform" @click="loadMoreHistory">{{ historyDays ? t('calendarHistoryExtra.loadMorePast') : t('calendarHistoryExtra.pastTitle') }}</UButton>
-
-    <ApartmentBookingsView v-if="bookingView === 'apartments' && visibleApartments.length" :apartments="visibleApartments" :stays="currentStays" :can-edit="canEditStays" :can-delete="canDeleteStays" :can-manage-cleaning="isAdministrator" @open="openDetails" @edit="openEdit" @delete="openDelete" />
-    <template v-if="bookingView === 'apartments' && (historyDays || (!isAdministrator && historyStays.length))">
-      <StayBookingsPanel :stays="historyStays" :title="t('calendarHistoryExtra.pastTitle')" group-by="apartment" row-variant="apartment" :can-edit="canEditStays" :can-delete="canDeleteStays" :can-manage-cleaning="isAdministrator" :empty-label="t('calendarHistoryExtra.pastEmpty')" collapsible small-chevron @open="openDetails" @edit="openEdit" @delete="openDelete" />
-    </template>
-    <UButton v-if="scopeReady && bookingView === 'apartments' && visibleApartments.length" color="neutral" variant="soft" block :loading="historyLoading" icon="i-lucide-history" class="min-h-11 active:scale-[0.96] transition-transform" @click="loadMoreHistory">{{ historyDays ? t('calendarHistoryExtra.loadMorePast') : t('calendarHistoryExtra.pastTitle') }}</UButton>
-    <EmptyState v-if="bookingView === 'apartments' && !waitingForVika && !visibleApartments.length" icon="i-lucide-building-2" :title="t(ownerFilterActive ? 'calendar.noBookings' : 'scope.apartmentsLabel')" :description="!ownerFilterActive || apartmentsError ? t('scope.loadErrorDescription') : undefined" />
+    <ApartmentBookingsView
+      v-if="!selectedPeriod && listByProperty && visibleApartments.length"
+      :apartments="visibleApartments"
+      :stays="currentStays"
+      :group-by-hotel="bookingView === 'hotels'"
+      :can-edit="canEditStays"
+      :can-delete="canDeleteStays"
+      :can-manage-cleaning="isAdministrator"
+      :creatable-apartment-ids="creatableApartmentIds"
+      @create="openCreate"
+      @open="openDetails"
+      @edit="openEdit"
+      @delete="openDelete"
+    />
+    <EmptyState v-if="!selectedPeriod && listByProperty && !waitingForVika && !visibleApartments.length" icon="i-lucide-building-2" :title="t(ownerFilterActive ? 'calendar.noBookings' : 'scope.apartmentsLabel')" :description="!ownerFilterActive || apartmentsError ? t('scope.loadErrorDescription') : undefined" />
 
     <div v-else-if="bookingView === 'calendar' && calendarLayout === 'timeline' && scopeReady && !staysError && visibleApartments.length" ref="calendarBoardRef" class="calendar-board surface">
       <div class="calendar-week-grid booking-timeline" :class="{ 'calendar-week-grid--day': calendarPeriod === 'day' }" :style="{ '--timeline-days': String(calendarDays.length), '--timeline-day-width': calendarPeriod === 'month' ? '64px' : '88px' }">
         <div class="calendar-corner">{{ t('calendar.apartment') }}</div>
-        <div class="calendar-week-headings booking-timeline__headings"><div v-for="day in calendarDays" :key="day" class="calendar-day-heading" :class="{ 'calendar-day-heading--today': isToday(day) }"><span>{{ weekday(day, true) }}</span><strong>{{ dayNumber(day) }}</strong></div></div>
+        <div class="calendar-week-headings booking-timeline__headings"><div v-for="day in calendarDays" :key="day" class="calendar-day-heading" :class="[dayTone(day), { 'calendar-day-heading--today': isToday(day) }]"><span>{{ weekday(day, true) }}</span><strong>{{ dayNumber(day) }}</strong></div></div>
         <template v-for="apartment in visibleApartments" :key="apartment.id">
           <div class="calendar-apartment-label" :style="timelineRowStyle(apartment.id)"><p class="truncate font-semibold">{{ apartment.name }}</p><p class="truncate text-xs text-[var(--color-muted)]">{{ apartment.hotel.name }}</p></div>
           <div class="calendar-week-timeline" :style="timelineRowStyle(apartment.id)">
-            <div v-for="day in calendarDays" :key="`${apartment.id}-${day}`" class="calendar-slot" :class="{ 'calendar-slot--today': isToday(day) }" />
+            <div v-for="day in calendarDays" :key="`${apartment.id}-${day}`" class="calendar-slot" :class="[dayTone(day), { 'calendar-slot--today': isToday(day) }]" />
             <div class="calendar-week-events">
               <StayCalendarPopover
                 v-if="!eventsOnly"
                 v-for="segment in weekSegmentsForApartment(apartment.id)"
                 :key="segment.stay.id"
                 :stay="segment.stay"
-                :context="segment.hasActualArrival ? 'arrival' : 'stay'"
+                :context="segment.hasActualArrival ? 'arrival' : segment.hasActualDeparture && segment.endHalf - segment.startHalf === 1 ? 'departure' : 'stay'"
                 :left-label="showGuestDetails ? segment.stay.guestName ?? '' : ''"
                 event-class="calendar-stay calendar-stay-bar calendar-week-stay"
-                :event-style="{ backgroundColor: 'var(--color-primary)', color: 'var(--color-surface)', ...segmentGrid(segment, segment.lane) }"
+                :event-style="staySegmentGridStyle(segment)"
                 :continues-left="segment.continuesLeft"
                 :continues-right="segment.continuesRight"
                 :show-guest-details="showGuestDetails"
@@ -782,7 +874,7 @@ async function saveStay() {
 
         <template v-if="eventsOnly">
           <div v-for="(week, weekIndex) in monthWeeks" :key="`markers-${weekIndex}`" class="calendar-month-week calendar-month-week--markers">
-            <div v-for="day in week" :key="day" class="calendar-month-day" :class="{ 'calendar-month-day--muted': !isCurrentMonth(day), 'calendar-month-day--today': isToday(day) }">
+            <div v-for="day in week" :key="day" class="calendar-month-day" :class="[dayTone(day), { 'calendar-month-day--muted': !isCurrentMonth(day), 'calendar-month-day--today': isToday(day) }]">
               <span class="calendar-month-date">{{ dayNumber(day) }}</span>
               <div class="mt-2 space-y-1">
                 <CalendarEventMarker
@@ -821,7 +913,7 @@ async function saveStay() {
             :class="{ 'calendar-month-week-row--expanded': isMonthWeekExpanded(layout.key) }"
           >
             <div class="calendar-month-dates">
-              <div v-for="day in monthWeeks[weekIndex]" :key="day" class="calendar-month-date-cell" :class="{ 'calendar-month-date-cell--muted': !isCurrentMonth(day), 'calendar-month-date-cell--today': isToday(day) }">
+              <div v-for="day in monthWeeks[weekIndex]" :key="day" class="calendar-month-date-cell" :class="[dayTone(day), { 'calendar-month-date-cell--muted': !isCurrentMonth(day), 'calendar-month-date-cell--today': isToday(day) }]">
                 <span class="calendar-month-date">{{ dayNumber(day) }}</span>
               </div>
             </div>
@@ -830,7 +922,7 @@ async function saveStay() {
               :style="monthWeekStyle(layout.laneCount, isMonthWeekExpanded(layout.key), layout.hiddenStayCount > 0)"
             >
               <div class="calendar-month-track-grid" aria-hidden="true">
-                <span v-for="day in monthWeeks[weekIndex]" :key="day" :class="{ 'calendar-month-track-grid__day--muted': !isCurrentMonth(day), 'calendar-month-track-grid__day--today': isToday(day) }" />
+                <span v-for="day in monthWeeks[weekIndex]" :key="day" :class="[dayTone(day), { 'calendar-month-track-grid__day--muted': !isCurrentMonth(day), 'calendar-month-track-grid__day--today': isToday(day) }]" />
               </div>
               <div class="calendar-month-events">
                 <StayCalendarPopover
@@ -838,11 +930,11 @@ async function saveStay() {
                   v-show="isMonthWeekExpanded(layout.key) || segment.lane < 3"
                   :key="`${layout.key}-${segment.stay.id}`"
                   :stay="segment.stay"
-                  :context="segment.hasActualArrival ? 'arrival' : 'stay'"
+                  :context="segment.hasActualArrival ? 'arrival' : segment.hasActualDeparture && segment.endHalf - segment.startHalf === 1 ? 'departure' : 'stay'"
                   :left-label="segment.stay.apartment.name"
                   :right-label="segment.hasActualDeparture ? segment.stay.apartment.name : ''"
                   event-class="calendar-stay calendar-stay-bar calendar-month-stay"
-                  :event-style="{ ...eventStyle(segment.stay), ...segmentGrid(segment, segment.lane) }"
+                  :event-style="staySegmentGridStyle(segment)"
                   :continues-left="segment.continuesLeft"
                   :continues-right="segment.continuesRight"
                   :show-guest-details="showGuestDetails"

@@ -5,13 +5,14 @@ describe('calendar toolbar', () => {
   it('separates layouts, grouping and calendar mode with compact controls', () => {
     const page = readFileSync('src/pages/calendar/CalendarPage.vue', 'utf8')
     expect(page).toContain("preferences.layout = 'list'")
-    expect(page).toContain("preferences.grouping = 'apartments'")
+    expect(page).toContain('v-model="preferences.grouping"')
     expect(page).toContain("calendarLayout = 'grid'")
     expect(page).toContain('v-model="eventMode"')
-    expect(page).toContain('v-model:open="filtersOpen"')
+    expect(page).toContain(`:open="toolbarPopover === 'filters'"`)
+    expect(page).toContain(`:open="toolbarPopover === 'settings'"`)
   })
 
-  it('shows a localized arrival and departure legend only in event mode', () => {
+  it('uses the accent for stay bars and shows an event legend for arrivals and departures', () => {
     const page = readFileSync('src/pages/calendar/CalendarPage.vue', 'utf8')
     const styles = readFileSync('src/app/styles/main.css', 'utf8')
     const ru = JSON.parse(readFileSync('i18n/locales/ru.json', 'utf8'))
@@ -23,7 +24,7 @@ describe('calendar toolbar', () => {
     expect(page.indexOf('class="calendar-events-legend"')).toBeLessThan(page.indexOf('<LazyStayDetailsSlideover'))
     expect(page).toContain("t('calendar.arrivals')")
     expect(page).toContain("t('calendar.departures')")
-    expect(styles).toContain('background: var(--calendar-arrival-bg)')
+    expect(styles).toMatch(/\.stay-calendar-trigger\.calendar-stay-bar\s*\{[^}]*background: var\(--color-primary\);[^}]*color: var\(--color-primary-ink\);/s)
     expect(styles).toContain('background: var(--calendar-departure-bg)')
     expect(styles).toMatch(/\.calendar-events-legend\s*\{[^}]*justify-content: flex-start;/s)
     expect(styles).toContain('box-shadow: inset 0 0 0 1px currentColor')

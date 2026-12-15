@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignMonthWeekLanes, createStaySegment, createWeekSegments, type CalendarTimelineStay } from '../src/pages/calendar/model/calendar-timeline'
+import { assignMonthWeekLanes, createStaySegment, createWeekSegments, staySegmentGridStyle, type CalendarTimelineStay } from '../src/pages/calendar/model/calendar-timeline'
 
 function stay(id: string, apartmentId: string, checkInOn: string, checkOutOn: string): CalendarTimelineStay {
   return { id, apartmentId, checkInOn, checkOutOn }
@@ -9,9 +9,10 @@ describe('calendar timeline segments', () => {
   const monday = '2026-08-10'
   const nextMonday = '2026-08-17'
 
-  it('uses a full arrival day and the first half of the departure day', () => {
+  it('insets the arrival within its cell and ends halfway through the departure day', () => {
     const booking = stay('one-night', 'a', '2026-08-10', '2026-08-11')
-    expect(createStaySegment(booking, monday, nextMonday, [booking])).toMatchObject({
+    const segment = createStaySegment(booking, monday, nextMonday, [booking])!
+    expect(segment).toMatchObject({
       startHalf: 0,
       endHalf: 3,
       hasActualArrival: true,
@@ -19,14 +20,20 @@ describe('calendar timeline segments', () => {
       continuesLeft: false,
       continuesRight: false
     })
+    expect(staySegmentGridStyle(segment)).toEqual({
+      gridColumn: '1 / 4',
+      gridRow: '1',
+      marginInlineStart: 'var(--calendar-arrival-inset)'
+    })
   })
 
-  it('joins a same-day departure and arrival at the half-day boundary', () => {
+  it('adds a gap for a same-day arrival at the half-day boundary', () => {
     const previous = stay('previous', 'a', '2026-08-10', '2026-08-12')
     const next = stay('next', 'a', '2026-08-12', '2026-08-15')
     const segments = createWeekSegments([previous, next], monday, nextMonday)
-    expect(segments.find(segment => segment.stay.id === 'previous')?.endHalf).toBe(5)
-    expect(segments.find(segment => segment.stay.id === 'next')?.startHalf).toBe(5)
+    expect(segments[0]?.endHalf).toBe(5)
+    expect(segments[1]?.startHalf).toBe(5)
+    expect(staySegmentGridStyle(segments[1]!).marginInlineStart).toBe('6px')
   })
 
   it('fills clipped period edges and only marks a real departure', () => {
@@ -72,6 +79,7 @@ describe('calendar month lanes', () => {
     expect(layouts[1]?.segments[0]?.lane).toBe(0)
     expect(layouts[0]?.segments[0]).toMatchObject({ continuesRight: true, hasActualDeparture: false })
     expect(layouts[1]?.segments[0]).toMatchObject({ continuesLeft: true, hasActualDeparture: true })
+    expect(staySegmentGridStyle(layouts[1]!.segments[0]!)).not.toHaveProperty('marginInlineStart')
   })
 
   it('reuses empty lanes before a continuing stay with a higher preferred lane', () => {

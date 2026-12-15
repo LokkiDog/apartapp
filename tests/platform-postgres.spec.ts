@@ -1,3 +1,4 @@
+import { defaultAppearance } from '../shared/contracts/appearance'
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createError, createEvent, getResponseHeader, defineEventHandler, getQuery, getRouterParam } from 'h3'
@@ -121,6 +122,19 @@ describe.skipIf(!url)('platform PostgreSQL integration', () => {
     expect((await db.query.users.findFirst({ where: eq(tables.users.id, foreign!.id) }))!.name).toBe('Foreign')
     expect(await auth.requirePrincipal(event(), false)).toMatchObject({ name: 'New Name', roles: [role], platformSessionId: principal.platformSessionId })
   })
+  it('isolates appearance settings and restores defaults on reset', async () => {
+    const { principal, other } = await fixture()
+    const custom = { ...defaultAppearance, primary: '#A1782C', scale: 115 }
+    expect(await profiles.getOwnAppearance(principal)).toEqual(defaultAppearance)
+    await expect(profiles.updateOwnAppearance(principal, { ...custom, userId: principal.id })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(profiles.updateOwnAppearance({ ...principal, organizationId: other.id }, custom)).rejects.toMatchObject({ statusCode: 404 })
+    await profiles.updateOwnAppearance(principal, custom)
+    expect(await profiles.getOwnAppearance(await auth.requirePrincipal(event(), false))).toEqual(custom)
+    await profiles.updateOwnAppearance(principal, defaultAppearance)
+    expect(await profiles.getOwnAppearance(principal)).toEqual(defaultAppearance)
+    expect((await db.query.users.findFirst({ where: eq(tables.users.id, principal.id) }))?.appearance).toBeNull()
+  })
+
   it('persists the profile currency across sessions for the selected account only', async () => {
     const { user, principal, other } = await fixture()
     const [foreign] = await db.insert(tables.users).values({
@@ -142,6 +156,8 @@ describe.skipIf(!url)('platform PostgreSQL integration', () => {
 
   it('edits the superuser profile independently of client context', async () => {
     const { user, principal, other } = await fixture(true)
+    await profiles.updateOwnAppearance({ ...principal, organizationId: other.id }, { ...defaultAppearance, scale: 110 })
+    expect((await profiles.getOwnAppearance(principal)).scale).toBe(110)
     await profiles.updateOwnProfile({ ...principal, organizationId: other.id }, { name: 'Support Admin' })
     expect((await db.query.users.findFirst({ where: eq(tables.users.id, user.id) }))!.name).toBe('Support Admin')
   })
@@ -735,6 +751,63 @@ describe.skipIf(!url)('platform PostgreSQL integration', () => {
     const [apartment] = await db.insert(tables.apartments).values({ organizationId, hotelId: hotel!.id, apartmentTypeId: type!.id, name: 'A1', capacity: 2, rooms: 1, checkInTime: '14:00', checkOutTime: '11:00' }).returning()
     return { hotel: hotel!, apartment: apartment! }
   }
+  it('enables Vika for existing clients during migration and defaults new clients to off', async () => {
+    const migration = readFileSync('server/infrastructure/database/migrations/0079_client_vika.sql', 'utf8')
+    await db.transaction(async tx => {
+      await tx.execute(querySql`CREATE TEMP TABLE organizations (name text NOT NULL) ON COMMIT DROP`)
+      await tx.execute(querySql`INSERT INTO pg_temp.organizations (name) VALUES ('existing')`)
+      for (const statement of migration.split('--> statement-breakpoint')) {
+        await tx.execute(querySql.raw(statement))
+      }
+      await tx.execute(querySql`INSERT INTO pg_temp.organizations (name) VALUES ('new')`)
+      const rows = await tx.execute(querySql`SELECT name, vika_enabled FROM pg_temp.organizations ORDER BY name`)
+      expect([...rows]).toEqual([{ name: 'existing', vika_enabled: true }, { name: 'new', vika_enabled: false }])
+    })
+  })
+  it('lets only a superuser enable Vika per client and preserves the designation when disabled', async () => {
+    const { client, other, user, principal } = await fixture()
+    const system = await fixture(true, 'vika-superuser@example.com')
+    const { apartment } = await apartmentFixture(client.id)
+    const [anotherApartment] = await db.insert(tables.apartments).values({
+      organizationId: client.id, hotelId: apartment.hotelId, apartmentTypeId: apartment.apartmentTypeId,
+      name: 'A2', capacity: 2, rooms: 1, checkInTime: '14:00', checkOutTime: '11:00'
+    }).returning()
+    await db.insert(tables.apartmentManagers).values({ organizationId: client.id, apartmentId: apartment.id, userId: user.id })
+    await db.insert(tables.stays).values([apartment.id, anotherApartment!.id].map(apartmentId => ({
+      organizationId: client.id, apartmentId, checkInOn: '2026-12-15', checkOutOn: '2026-12-18'
+    })))
+    const { listStays } = await import('../server/modules/stay/stay.service')
+    const { getUserSettings } = await import('../server/modules/auth/user-settings.service')
+    const update = clientUpdateSchema.parse({ vikaEnabled: true })
+    const disabled = { statusCode: 409, data: { code: 'VIKA_DISABLED' } }
+    expect(principal.vikaEnabled).toBe(false)
+    await expect(platform.updateClient(principal, client.id, update)).rejects.toMatchObject({ statusCode: 403 })
+    await expect(accounts.setVikaUser(principal, user.id, true)).rejects.toMatchObject(disabled)
+
+    await platform.updateClient(system.principal, client.id, update)
+    sessionUser = { id: principal.id, platformSessionId: principal.platformSessionId, sessionVersion: auth.SESSION_VERSION }
+    const enabledActor = await auth.requirePrincipal(event(), false)
+    expect(enabledActor.vikaEnabled).toBe(true)
+    const clients = await platform.listClients(system.principal)
+    expect(clients.find(row => row.id === other.id)?.vikaEnabled).toBe(false)
+    await expect(accounts.setVikaUser(enabledActor, user.id, true)).resolves.toMatchObject({ isVika: true })
+    expect((await listStays(enabledActor, { onlyVika: true })).map(stay => stay.apartmentId)).toEqual([apartment.id])
+
+    await platform.updateClient(system.principal, client.id, { vikaEnabled: false })
+    const disabledActor = await auth.requirePrincipal(event(), false)
+    expect(disabledActor.vikaEnabled).toBe(false)
+    await expect(accounts.setVikaUser(enabledActor, user.id, false)).rejects.toMatchObject(disabled)
+    expect(await getUserSettings(disabledActor, user.id)).toMatchObject({ isVika: false })
+    expect(await listStays(disabledActor, { onlyVika: true })).toHaveLength(2)
+
+    await platform.updateClient(system.principal, client.id, update)
+    expect(await getUserSettings(await auth.requirePrincipal(event(), false), user.id)).toMatchObject({ isVika: true })
+    const audit = await db.query.platformAuditLogs.findMany({ where: eq(tables.platformAuditLogs.organizationId, client.id) })
+    expect(audit).toEqual(expect.arrayContaining([
+      expect.objectContaining({ actorId: system.user.id, action: 'client.vika_enabled' }),
+      expect.objectContaining({ actorId: system.user.id, action: 'client.vika_disabled' })
+    ]))
+  })
   it('lets only a superuser change a client’s automatic linen collection, with audit and tenant isolation', async () => {
     const { client, other, principal } = await fixture()
     const disable = clientUpdateSchema.parse({ automaticLinenCollectionEnabled: false })

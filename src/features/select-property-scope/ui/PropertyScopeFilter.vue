@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{
   apartments: Apartment[]
   apartmentsError?: boolean
   scopeLabel?: string
+  stacked?: boolean
 }>(), {
   apartmentsError: false,
   scopeLabel: undefined
@@ -45,7 +46,7 @@ function removeApartment(id: string) {
 </script>
 
 <template>
-  <div class="property-scope-filter">
+  <div class="property-scope-filter" :class="{ 'property-scope-filter--stacked': stacked }">
     <UFormField :label="scopeLabelText">
       <USelect :model-value="scope" :items="scopeOptions" class="w-full" @update:model-value="changeScope" />
     </UFormField>
@@ -76,6 +77,7 @@ function removeApartment(id: string) {
 
 <style scoped>
 .property-scope-filter { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.property-scope-filter--stacked { grid-template-columns: minmax(0, 1fr); }
 .property-scope-filter > * { min-width: 0; }
 .property-scope-filter__apartment-select { min-width: 0; }
 .property-scope-filter__apartment-select > button { width: 100%; min-width: 0; }

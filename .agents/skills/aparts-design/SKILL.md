@@ -43,6 +43,7 @@ Search for an existing component or pattern before adding one. Use slice public 
 
 ## Interaction and accessibility
 
+- Keep visible padding on every side of hover highlights around text, icons, swatches and trailing values. For text rows, use the shared inline inset and at least 4px of vertical breathing room. Apply spacing on the highlighted element in its resting state so hover, focus and press never shift content. Parent padding and gaps between children do not provide this inset.
 - Actionable elements need appropriate cursor, subtle hover/pressed feedback and visible keyboard focus. Disabled/read-only elements must not suggest available actions.
 - Prefer native buttons/links. Existing actionable cards need role, accessible name, tabindex and Enter/Space handling. Guard parent keyboard handlers with `.self` to preserve nested links/menus; stop nested clicks where necessary.
 - Inventory rows animate only `background-color` with a short explicit transition. Gate feedback on interactivity and preserve warning/status colours in all states.

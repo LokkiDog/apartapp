@@ -87,6 +87,16 @@ export function createWeekSegments<TStay extends CalendarTimelineStay>(
       || left.stay.id.localeCompare(right.stay.id))
 }
 
+export function staySegmentGridStyle(segment: CalendarStaySegment): Record<string, string> {
+  const { startHalf, endHalf, lane, hasActualArrival } = segment
+  const style = {
+    gridColumn: `${startHalf + 1} / ${endHalf + 1}`,
+    gridRow: String(lane + 1)
+  }
+  if (!hasActualArrival) return style
+  return { ...style, marginInlineStart: startHalf % 2 ? '6px' : 'var(--calendar-arrival-inset)' }
+}
+
 export function assignMonthWeekLanes<TStay extends CalendarTimelineStay>(
   stays: readonly TStay[],
   weeks: ReadonlyArray<{ from: string, to: string }>,

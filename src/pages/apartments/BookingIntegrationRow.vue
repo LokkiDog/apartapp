@@ -110,7 +110,7 @@ async function sync() {
 </template>
 
 <style scoped>
-.integration-row { display: flex; width: 100%; min-height: 60px; align-items: center; gap: .75rem; padding: .75rem 0; text-align: start; cursor: pointer; transition: background-color 150ms ease; }
+.integration-row { display: flex; width: 100%; min-height: 60px; align-items: center; gap: .75rem; padding: .75rem var(--row-inset); border-radius: 10px; text-align: start; cursor: pointer; transition: background-color 150ms ease; }
 .integration-row:hover:not(:disabled), .integration-row:focus-visible { background-color: var(--color-surface-muted); }
 .integration-row:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .integration-row:active:not(:disabled) { background-color: var(--color-primary-soft); }

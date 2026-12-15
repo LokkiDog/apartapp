@@ -13,6 +13,6 @@ export default defineEventHandler(async event => {
   const invitationSentAt = new Map(latestInvitations.map(invitation => [invitation.userId, invitation.sentAt]))
   return members.map(member => {
     const sentAt = invitationSentAt.get(member.id)
-    return { ...member, invitationResendAvailableAt: sentAt ? invitationResendAvailableAt(sentAt).toISOString() : null }
+    return { ...member, isVika: actor.vikaEnabled === true && member.isVika, invitationResendAvailableAt: sentAt ? invitationResendAvailableAt(sentAt).toISOString() : null }
   })
 })

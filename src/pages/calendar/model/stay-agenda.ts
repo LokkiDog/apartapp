@@ -35,10 +35,6 @@ export function stayAgendaQueryFrom(today: string) {
   return addDays(today, -1)
 }
 
-export function stayHistoryQueryFrom(today: string, days: number) {
-  return addDays(today, -(days + 1))
-}
-
 export function isPastStay(stay: Pick<StayAgendaSource, 'checkOutOn'>, today: string) {
   return stay.checkOutOn < today
 }

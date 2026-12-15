@@ -1,3 +1,4 @@
+import { appearanceSchema, defaultAppearance } from '@contracts/appearance'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { createError } from 'h3'
@@ -78,4 +79,21 @@ export async function setOwnProfilePhoto(actor: Actor, file: { data: Buffer; typ
   } catch (error) { if (nextKey) await Promise.allSettled([fileStorage.remove(nextKey)]); throw error }
   if (previousKey) await Promise.allSettled([fileStorage.remove(previousKey)])
   return getOwnProfile(actor)
+}
+
+export async function getOwnAppearance(actor: Actor) {
+  const user = await db.query.users.findFirst({ where: ownUser(actor), columns: { appearance: true } })
+  if (!user) throw createError({ statusCode: 404 })
+  return appearanceSchema.safeParse(user.appearance).data ?? defaultAppearance
+}
+
+export async function updateOwnAppearance(actor: Actor, input: unknown) {
+  const parsed = appearanceSchema.safeParse(input)
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Invalid appearance' })
+  const appearance = parsed.data
+  const reset = JSON.stringify(appearance) === JSON.stringify(defaultAppearance)
+  const [user] = await db.update(users).set({ appearance: reset ? null : appearance })
+    .where(ownUser(actor)).returning({ id: users.id })
+  if (!user) throw createError({ statusCode: 404 })
+  return appearance
 }

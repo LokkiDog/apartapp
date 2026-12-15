@@ -6,6 +6,7 @@ import type { MessagingSetupRequest } from '@contracts/system-notifications'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import ClientRegistryRow from './ClientRegistryRow.vue'
 import ClientHelpDialog from './ClientHelpDialog.vue'
+import { clientModuleGroups } from './client-modules'
 const helpClient = ref<PlatformClient | null>(null)
 const user = useCurrentUser()
 const { data: clients, refresh, status, error: loadError } = useAsyncData<PlatformClient[]>('system-clients', () => user.value?.isSuperuser ? $fetch<PlatformClient[]>('/api/system/clients') : Promise.resolve([]), {
@@ -70,6 +71,12 @@ const kind = ref<'create' | 'edit' | 'invite'>('create')
 const form = reactive({ name: '', timezone: 'Europe/Sofia', administratorName: '', email: '' })
 const title = computed(() => kind.value === 'create' ? 'Новый клиент' : kind.value === 'edit' ? 'Изменить клиента' : 'Пригласить администратора')
 const blockOpen = ref(false); const blockClient = ref<PlatformClient | null>(null)
+const modulesOpen = ref(false)
+const modulesClientId = ref<string | null>(null)
+const modulesClient = computed(() => clients.value.find(client => client.id === modulesClientId.value))
+const savingModule = ref<{ clientId: string; field: ClientModule } | null>(null)
+const moduleError = ref('')
+let modulesTrigger: HTMLElement | null = null
 function edit(client: PlatformClient | null, action: typeof kind.value) {
   selected.value = client; kind.value = action; error.value = ''
   Object.assign(form, { name: client?.name ?? '', timezone: client?.timezone ?? 'Europe/Sofia', administratorName: '', email: '' }); open.value = true
@@ -92,12 +99,34 @@ async function setStatus(client: PlatformClient, next: 'active' | 'blocked') {
   catch (cause: any) { error.value = cause?.data?.statusMessage ?? 'Не удалось изменить статус' }
   finally { pending.value = false }
 }
-async function setModule(client: PlatformClient, field: ClientModule, enabled: boolean) {
-  if (pending.value) return
-  pending.value = true; error.value = ''
-  try { await $fetch(`/api/system/clients/${client.id}`, { method: 'PATCH', body: { [field]: enabled } }); await refresh() }
-  catch (cause: any) { error.value = cause?.data?.statusMessage ?? 'Не удалось изменить доступ к модулю' }
-  finally { pending.value = false }
+function openModules(clientId: string, event: MouseEvent) {
+  modulesClientId.value = clientId
+  modulesTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  moduleError.value = ''
+  modulesOpen.value = true
+}
+function restoreModulesFocus(event: Event) {
+  const trigger = modulesTrigger
+  modulesTrigger = null
+  if (!trigger?.isConnected) return
+  event.preventDefault()
+  trigger.focus({ preventScroll: true })
+}
+async function setModule(field: ClientModule, enabled: boolean) {
+  const client = modulesClient.value
+  if (!client || savingModule.value || client[field] === enabled) return
+  savingModule.value = { clientId: client.id, field }
+  moduleError.value = ''
+  try {
+    const updated = await $fetch<Pick<PlatformClient, ClientModule>>(`/api/system/clients/${client.id}`, {
+      method: 'PATCH', body: { [field]: enabled }
+    })
+    clients.value = clients.value.map(item => item.id === client.id ? { ...item, [field]: updated[field] } : item)
+  } catch (cause: any) {
+    if (modulesClientId.value === client.id) moduleError.value = cause?.data?.statusMessage ?? 'Не удалось изменить доступ к модулю'
+  } finally {
+    savingModule.value = null
+  }
 }
 async function resend(client: PlatformClient, administratorId: string) {
   error.value = ''; notice.value = ''
@@ -201,7 +230,7 @@ function actions(client: PlatformClient): DropdownMenuItem[] {
     <div v-else-if="filtered.length" class="surface overflow-hidden" :aria-busy="status === 'pending'">
       <table class="hidden w-full table-fixed text-start text-sm lg:table">
         <caption class="sr-only">Реестр клиентов</caption>
-        <colgroup><col><col><col class="w-36"><col class="w-36"><col class="w-52"></colgroup>
+        <colgroup><col><col><col class="w-36"><col class="w-40"><col class="w-52"></colgroup>
         <thead class="bg-[var(--color-surface-muted)] text-[var(--color-muted)]">
           <tr>
             <th scope="col" class="px-4 py-2.5 text-start font-semibold">Компания</th>
@@ -218,10 +247,9 @@ function actions(client: PlatformClient): DropdownMenuItem[] {
             layout="table"
             :client="client"
             :actions="actions(client)"
-            :pending="pending"
             :entering-client-id="enteringClientId"
             @enter="enter(client.id)"
-            @update:module="(field, enabled) => setModule(client, field, enabled)"
+            @open:modules="openModules(client.id, $event)"
           />
         </tbody>
       </table>
@@ -232,13 +260,52 @@ function actions(client: PlatformClient): DropdownMenuItem[] {
           layout="list"
           :client="client"
           :actions="actions(client)"
-          :pending="pending"
           :entering-client-id="enteringClientId"
           @enter="enter(client.id)"
-          @update:module="(field, enabled) => setModule(client, field, enabled)"
+          @open:modules="openModules(client.id, $event)"
         />
       </ul>
     </div>
+    <USlideover
+      :open="modulesOpen && !!modulesClient"
+      :modal="true"
+      :overlay="true"
+      side="right"
+      title="Модули"
+      :description="modulesClient?.name"
+      :content="{ onCloseAutoFocus: restoreModulesFocus }"
+      :ui="{ content: 'max-w-none sm:max-w-md', header: 'shrink-0 pe-16', wrapper: 'min-w-0', title: 'text-lg', description: 'wrap-anywhere', close: 'top-3 end-3 size-11 justify-center' }"
+      @update:open="modulesOpen = $event"
+    >
+      <template #body>
+        <div v-if="modulesClient" class="space-y-4">
+          <UAlert v-if="moduleError" color="error" role="alert" :description="moduleError" />
+          <section
+            v-for="group in clientModuleGroups"
+            :key="group.label"
+            class="space-y-1 border-b border-[var(--color-line)] pb-3 last:border-b-0"
+          >
+            <h2 class="text-sm font-semibold text-[var(--color-muted)]">{{ group.label }}</h2>
+            <USwitch
+              v-for="{ field, label, description } in group.modules"
+              :key="field"
+              :model-value="modulesClient[field]"
+              :label="label"
+              :aria-describedby="description ? `client-module-${field}-description` : undefined"
+              :disabled="savingModule !== null"
+              :loading="savingModule?.clientId === modulesClient.id && savingModule.field === field"
+              class="min-h-11 flex-row-reverse items-center justify-between gap-4"
+              :ui="{ wrapper: 'min-w-0 flex-1', label: 'flex min-h-11 items-center' }"
+              @update:model-value="setModule(field, $event)"
+            >
+              <template v-if="description" #description>
+                <span :id="`client-module-${field}-description`">{{ description }}</span>
+              </template>
+            </USwitch>
+          </section>
+        </div>
+      </template>
+    </USlideover>
     <ClientHelpDialog v-if="helpClient" :key="helpClient.id" :client="helpClient" @close="helpClient = null" />
     <ResponsiveFormDialog confirm-outside-close :outside-close-blocked="pending" v-model:open="open" :title="title" :modal="true" :overlay="true">
       <template #body>

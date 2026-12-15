@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createStayAgenda, filterStayAgenda, isPastStay, stayAgendaQueryFrom, stayHistoryQueryFrom, type StayAgendaSource } from '../src/pages/calendar/model/stay-agenda'
+import { createStayAgenda, filterStayAgenda, isPastStay, stayAgendaQueryFrom, type StayAgendaSource } from '../src/pages/calendar/model/stay-agenda'
 import { bookingsForApartment, calendarRange, migrateCalendarView } from '../src/pages/calendar/model/calendar-view'
 
 function stay(id: string, checkInOn: string, checkOutOn: string): StayAgendaSource {
@@ -13,9 +13,7 @@ describe('stay agenda', () => {
     expect(stayAgendaQueryFrom(today)).toBe('2026-08-19')
   })
 
-  it('builds rolling ten-day history ranges and keeps today current', () => {
-    expect(stayHistoryQueryFrom(today, 10)).toBe('2026-08-09')
-    expect(stayHistoryQueryFrom(today, 20)).toBe('2026-07-30')
+  it('keeps departures today in the current agenda', () => {
     expect(isPastStay(stay('yesterday', '2026-08-18', '2026-08-19'), today)).toBe(true)
     expect(isPastStay(stay('today', '2026-08-19', today), today)).toBe(false)
   })

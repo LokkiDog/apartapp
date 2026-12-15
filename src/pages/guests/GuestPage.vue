@@ -586,13 +586,20 @@ a.guest-contact-value:active {
   font-size: 12px;
 }
 
+.guest-history-summary,
 .guest-record-link {
+  padding: 4px var(--row-inset);
+  border-radius: 8px;
   cursor: pointer;
+}
+
+.guest-history-summary,
+.guest-next-link {
+  margin-inline: calc(-1 * var(--row-inset));
 }
 
 .guest-next-link {
   display: block;
-  border-radius: 8px;
   min-height: 44px;
 }
 

@@ -10,5 +10,6 @@ export default defineEventHandler(async event => {
   if (!id.success) throw createError({ statusCode: 404 })
   const result = userRoleUpdateSchema.safeParse(await readBody(event))
   if (!result.success) throw createError({ statusCode: 400 })
-  return updateUserRole(actor, id.data, result.data.role)
+  const member = await updateUserRole(actor, id.data, result.data.role)
+  return { ...member, isVika: actor.vikaEnabled === true && member.isVika }
 })

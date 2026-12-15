@@ -116,8 +116,8 @@ async function saveGuests() {
         </header>
 
         <dl class="stay-details__facts">
-          <div><dt>{{ t('calendar.arrival') }}</dt><dd>{{ formatDate(stay.checkInOn) }}</dd></div>
-          <div><dt>{{ t('calendar.departure') }}</dt><dd>{{ formatDate(stay.checkOutOn) }}</dd></div>
+          <div data-stage="arrival"><dt>{{ t('calendar.arrival') }}</dt><dd>{{ formatDate(stay.checkInOn) }}</dd></div>
+          <div data-stage="departure"><dt>{{ t('calendar.departure') }}</dt><dd>{{ formatDate(stay.checkOutOn) }}</dd></div>
           <div><dt>{{ t('calendar.adults') }}</dt><dd>{{ stay.adultCount ?? '—' }}</dd></div>
           <div><dt>{{ t('calendar.children') }}</dt><dd>{{ stay.childCount ?? '—' }}</dd></div>
         </dl>

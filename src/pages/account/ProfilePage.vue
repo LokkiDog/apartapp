@@ -11,6 +11,7 @@ import ChangeEmailDialog from './ChangeEmailDialog.vue'
 import { formatProfilePhone, maskProfilePhoneEdit } from './model/phone-mask'
 import { useProfileName } from './model/profile-name'
 import AiAgentConnectionPanel from './AiAgentConnectionPanel.vue'
+import { AppearancePanel } from '#fsd/features/change-appearance'
 import ChangePasswordForm from './ChangePasswordForm.vue'
 import NotificationPreferencesPanel from './NotificationPreferencesPanel.vue'
 defineProps<{ system?: boolean }>()
@@ -206,7 +207,7 @@ async function changePhoto(file: File | null) {
         <section class="surface grid min-w-0 grid-cols-2 items-start gap-4 p-4 sm:p-5">
           <div class="min-w-0 space-y-2">
             <h2 class="text-lg font-semibold leading-6">{{ t('common.language') }}</h2>
-            <LanguageSwitcher labeled class="min-h-11" />
+            <LanguageSwitcher class="min-h-11" />
           </div>
           <UFormField :label="t('profileCurrency.label')" class="min-w-0" :ui="{ label: 'text-lg font-semibold leading-6', container: 'mt-2' }">
             <USelect :model-value="currency" :items="currencyOptions" :disabled="!user || currencyPending" class="min-h-11 w-full cursor-pointer" @update:model-value="selectCurrency">
@@ -214,6 +215,7 @@ async function changePhoto(file: File | null) {
             </USelect>
           </UFormField>
         </section>
+        <AppearancePanel v-if="user" :key="user.id" />
         <AiAgentConnectionPanel v-if="!system && canConnectAiAgents(user)" />
       </div>
     </div>

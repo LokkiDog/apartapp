@@ -27,7 +27,8 @@ const listLink = computed(() => ({ path: listPath, query: member.value?.status =
 const canEdit = computed(() => !!member.value && member.value.status !== 'archived' && !member.value.isSuperuser)
 const canEditRole = computed(() => canEdit.value && member.value?.id !== currentUser.value?.id)
 const canEditExpenses = computed(() => canEdit.value && member.value?.roles.includes('specialist'))
-const canEditVika = computed(() => canEdit.value && member.value?.roles.some(role => role === 'manager' || role === 'administrator'))
+const vikaEnabled = computed(() => currentUser.value?.vikaEnabled === true)
+const canEditVika = computed(() => vikaEnabled.value && canEdit.value && member.value?.roles.some(role => role === 'manager' || role === 'administrator'))
 const canSendPasswordReset = computed(() => isAdministrator.value && member.value?.status === 'active' && !member.value.isSuperuser && member.value.id !== currentUser.value?.id)
 const roleLabel = computed(() => member.value?.roles.map(role => t(`roles.${role}`)).join(', '))
 const statusTone = computed(() => {
@@ -399,7 +400,7 @@ async function deletePermanently() {
               <p v-if="losesOwnerAccess && isApartmentOwnerEligible(member.roles)" class="text-sm text-warning">
                 {{ t('users.roleRemovesOwnership') }}
               </p>
-              <p v-if="losesOwnerAccess && member.isVika" class="text-sm text-warning">{{ t('users.roleClearsVika') }}</p>
+              <p v-if="vikaEnabled && losesOwnerAccess && member.isVika" class="text-sm text-warning">{{ t('users.roleClearsVika') }}</p>
             </div>
             <div class="member-footer">
               <p v-if="errors.role" class="text-error" role="alert">{{ errors.role }}</p>

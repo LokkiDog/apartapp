@@ -1,4 +1,36 @@
 {
+  "appearance": {
+    "loading": "Loading settings…",
+    "loadError": "Could not load appearance settings.",
+    "title": "Appearance",
+    "configure": "Customize",
+    "retry": "Retry loading",
+    "reset": "Reset",
+    "palettes": "Palettes",
+    "standard": "Default",
+    "graphite": "Graphite",
+    "ocean": "Ocean",
+    "lavender": "Lavender",
+    "sand": "Sand",
+    "background": "Background and accent",
+    "canvas": "App background",
+    "surface": "Cards and panels",
+    "primary": "Accent",
+    "text": "Text",
+    "ink": "Primary text",
+    "muted": "Secondary text",
+    "scale": "Font size",
+    "bookings": "Bookings",
+    "arrival": "Arrival",
+    "staying": "Stay",
+    "departure": "Departure",
+    "calendar": "Calendar",
+    "today": "Today",
+    "hex": "Enter a color like #123ABC",
+    "contrast": "Low text contrast against the background",
+    "fix": "Fix contrast",
+    "error": "Could not save. Please try again."
+  },
     "aiAgents": {
       "guide": {
         "mobile": "Mobile app",
@@ -1122,6 +1154,7 @@
     "next": "Next period",
     "byDates": "By dates",
     "byApartments": "By apartments",
+    "byHotels": "By hotels",
     "calendar": "Calendar",
     "month": "Month",
     "week": "Week",
@@ -1286,10 +1319,8 @@
     "administrator": "Administrator"
   },
   "calendarHistoryExtra": {
-    "uncleanedTitle": "Without cleaning",
-    "pastTitle": "Past bookings",
-    "loadMorePast": "Show 10 more days",
-    "pastEmpty": "No past bookings in this period"
+    "showUncleaned": "Show “Without cleaning”",
+    "uncleanedTitle": "Without cleaning"
   },
   "linenAction": {
     "collected": "Collected"
@@ -1338,8 +1369,14 @@
     "grid": "Grid",
     "filters": "Filters",
     "newBooking": "New booking",
+    "newBookingForApartment": "Create booking for {apartment}",
     "booking": "Booking",
     "period": "Period",
+    "quarter": "Quarter",
+    "year": "Year",
+    "periodStart": "Start",
+    "periodEnd": "End",
+    "emptyPeriod": "No stays in this period",
     "events": "Event type",
     "retry": "Retry"
   },
@@ -1415,6 +1452,7 @@
     "description": "{brand} updates, organized by version.",
     "version": "Version {version}",
     "titles": {
+      "bookingPeriodsAndAppearance": "Booking periods and CRM appearance",
       "checklistsCleaningPhotosAndBookingMoves": "Checklists, apartment photos in cleanings, and booking moves",
       "accountAndWork": "Profile, security and work tools",
       "unifiedInterface": "A consistent {brand} interface",
@@ -1428,6 +1466,15 @@
       "fixed": "Fixed"
     },
     "items": {
+      "bookingPeriodFilter": "{highlight} in the booking list accepts any date range or the full current month, quarter, or year. It includes past and upcoming bookings with at least one night in the range.",
+      "bookingHotelGroups": "{highlight} brings each hotel’s apartments together and works with the booking filters. Your grouping is saved in this browser.",
+      "bookingFromApartment": "{highlight}. The plus button in the apartment and hotel lists opens the form with the apartment already selected.",
+      "personalAppearance": "{highlight} is available from the header and your profile. Choose a palette, adjust colours and scale, preview the result, and save it to your account.",
+      "calendarStayAppearance": "{highlight} use the theme accent. Each bar starts inside the arrival day, with a gap between bookings when guests check out and in on the same day. Weekends use the weekday styling.",
+      "bookingListSettings": "{highlight} is more compact. Dates and guest counts are easier to scan, and list settings now contain the event types and the option to show bookings without a cleaning.",
+      "clientModulePanel": "{highlight} are managed in a dedicated panel with an enabled count. Superusers can control the Vika account marker and the Only Vika’s filter for each company there.",
+      "profileLanguage": "{highlight} is selected in your profile. Your saved language is applied when you sign in.",
+      "rowInteractionSpacing": "{highlight} have more padding in tasks, expenses, guest records, settings, and checklists.",
       "cleaningApartmentGallery": "{highlight}. Use the icon next to the apartment name to open a larger grid. Select a photo to browse and zoom in full screen, then return to the grid.",
       "checklistLibrary": "{highlight} in Settings. Create reusable templates and attach them to apartment types or individual apartments. Choose a saved checklist for a cleaning or task.",
       "bookingApartmentMove": "{highlight} to another active apartment you own from the edit form. This is available for bookings created in the CRM before a cleaning is linked. Guest service charges move with the booking.",
@@ -1479,6 +1526,15 @@
       "apartmentLinenSetting": "{highlight}. The automatic linen collection setting persists when you reopen the apartment."
     },
     "highlights": {
+      "bookingPeriodFilter": "Booking date filter",
+      "bookingHotelGroups": "Group by hotel",
+      "bookingFromApartment": "Book from an apartment row",
+      "personalAppearance": "Personal appearance",
+      "calendarStayAppearance": "Calendar booking bars",
+      "bookingListSettings": "Booking list",
+      "clientModulePanel": "Client modules",
+      "profileLanguage": "Interface language",
+      "rowInteractionSpacing": "Interactive row highlights",
       "cleaningApartmentGallery": "Apartment photos in the cleaning details",
       "checklistLibrary": "Checklist library",
       "bookingApartmentMove": "Move a booking",

@@ -36,7 +36,7 @@ describe('users list row layout', () => {
   })
 
   it('marks Vika accounts beside the name without sacrificing name truncation', () => {
-    expect(page).toContain('v-if="member.isVika" class="user-list-row__vika-marker"')
+    expect(page).toContain('v-if="vikaEnabled && member.isVika" class="user-list-row__vika-marker"')
     expect(page).toContain('aria-label="t(\'users.vikaAccount\')"')
     expect(page).toContain('<span aria-hidden="true">·</span><strong')
     expect(page).toContain('class="user-list-row__vika-letter">В</strong>')

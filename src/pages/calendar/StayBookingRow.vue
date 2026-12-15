@@ -15,7 +15,7 @@ const props = defineProps<{
   canManageCleaning: boolean
 }>()
 const emit = defineEmits<{ open: [stay: Stay]; edit: [stay: Stay]; delete: [stay: Stay] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { formatMoney } = useMoneyFormat()
 const user = useCurrentUser()
 
@@ -24,6 +24,14 @@ function guestBreakdownLabel(stay: Stay) {
   const adults = `${t('calendar.adults')}: ${stay.adultCount}`
   return stay.childCount > 0 ? `${adults} · ${t('calendar.children')}: ${stay.childCount}` : adults
 }
+
+const bookingDates = computed(() => {
+  const { checkInOn, checkOutOn } = props.stay
+  const first = new Date(`${checkInOn}T12:00:00Z`)
+  const last = new Date(`${checkOutOn}T12:00:00Z`)
+  const format = new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Sofia' })
+  return checkOutOn < checkInOn ? `${format.format(first)} → ${format.format(last)}` : format.formatRange(first, last)
+})
 
 function compactDate(value: string) {
   return new Intl.DateTimeFormat(getFormatLocale(), { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Europe/Sofia' }).format(new Date(`${value}T12:00:00Z`))
@@ -52,13 +60,17 @@ function menuItems(stay: Stay): DropdownMenuItem[][] {
     <button type="button" class="booking-row-open" :aria-label="t('calendarExtra.openBooking', { apartment: stay.apartment.name })" @click="emit('open', stay)" />
     <div class="stay-agenda-item__content">
       <div class="stay-agenda-item__title-row">
-        <p class="stay-agenda-item__apartment">{{ stay.apartment.name }} <span>· {{ stay.apartment.hotel.name }}</span></p>
-        <span class="stay-agenda-item__title-meta"><span class="stay-agenda-item__guest-count">{{ guestBreakdownLabel(stay) }}</span><StayServiceIcons :services="stay.services" :cash-amount-eur="stay.cashAmountEur" :cash-task-state="stay.cashTaskState" /></span>
+        <p class="stay-agenda-item__apartment"><span>{{ stay.apartment.hotel.name }} ·</span> {{ stay.apartment.name }}</p>
+        <StayServiceIcons :services="stay.services" :cash-amount-eur="stay.cashAmountEur" :cash-task-state="stay.cashTaskState" />
       </div>
       <p class="stay-agenda-item__meta">
-        <span class="stay-agenda-item__guest-details">{{ guestBreakdownLabel(stay) }}</span>
-        <span v-if="stay.guestName" class="stay-agenda-item__guest-name">{{ stay.guestName }}</span>
-        <span class="stay-agenda-item__dates">{{ formatDate(stay.checkInOn) }} → {{ formatDate(stay.checkOutOn) }}</span>
+        <span v-if="stay.adultCount === null || stay.childCount === null">{{ t('icalImport.guestsMissing') }}</span>
+        <template v-else>
+          <span>{{ t('calendar.adults') }}:&nbsp;<strong>{{ stay.adultCount }}</strong></span>
+          <span v-if="stay.childCount > 0">{{ t('calendar.children') }}:&nbsp;<strong>{{ stay.childCount }}</strong></span>
+        </template>
+        <span class="stay-agenda-item__date-group"><span aria-hidden="true">·</span><strong>{{ bookingDates }}</strong></span>
+        <span v-if="stay.guestName" class="stay-agenda-item__guest-name" :title="stay.guestName">{{ stay.guestName }}</span>
       </p>
     </div>
     <div class="stay-agenda-item__actions">

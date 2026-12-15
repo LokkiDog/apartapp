@@ -16,6 +16,7 @@ const pending = ref(false)
 const error = ref('')
 const notice = ref('')
 const showArchived = computed(() => route.query.archive === '1')
+const vikaEnabled = computed(() => currentUser.value?.vikaEnabled === true)
 const search = ref('')
 const form = reactive({ name: '', email: '', roles: ['manager'] as string[], locale: 'ru' as 'ru' | 'en' | 'he' })
 const roleOptions = computed(() => [{ label: t('roles.manager'), value: 'manager' }, { label: t('roles.cleaner'), value: 'cleaner' }, { label: t('roles.specialist'), value: 'specialist' }, { label: t('roles.administrator'), value: 'administrator' }])
@@ -55,7 +56,7 @@ async function invite() {
     <div v-if="status === 'pending'" class="grid gap-3"><USkeleton v-for="item in 3" :key="item" class="h-20 rounded-2xl" /></div>
     <div v-else-if="visibleUsers.length" class="user-list surface px-3 sm:px-6">
       <NuxtLink v-for="member in visibleUsers" :key="member.id" :to="`/settings/users/${member.id}`" class="user-list-row user-list-link">
-        <div class="user-list-row__identity"><div class="user-list-row__name"><p class="user-list-row__name-text truncate font-semibold">{{ member.name }}<span v-if="member.isVika" class="user-list-row__vika-marker" role="img" :aria-label="t('users.vikaAccount')"><span aria-hidden="true">·</span><strong aria-hidden="true" class="user-list-row__vika-letter">В</strong></span></p></div><p class="truncate text-sm text-[var(--color-muted)]">{{ member.email }}</p></div>
+        <div class="user-list-row__identity"><div class="user-list-row__name"><p class="user-list-row__name-text truncate font-semibold">{{ member.name }}<span v-if="vikaEnabled && member.isVika" class="user-list-row__vika-marker" role="img" :aria-label="t('users.vikaAccount')"><span aria-hidden="true">·</span><strong aria-hidden="true" class="user-list-row__vika-letter">В</strong></span></p></div><p class="truncate text-sm text-[var(--color-muted)]">{{ member.email }}</p></div>
         <div class="user-list-row__roles"><UBadge v-for="role in member.roles" :key="role" color="neutral" variant="soft" class="user-list-row__role user-list-row__role--desktop">{{ roleLabels[role] ?? role }}</UBadge><UBadge v-if="mobileRoleLabel(member)" color="neutral" variant="soft" class="user-list-row__role user-list-row__role--mobile" :title="mobileRoleLabel(member)">{{ mobileRoleLabel(member) }}</UBadge><UBadge v-if="member.roles.length > 1" color="neutral" variant="soft" class="user-list-row__role user-list-row__role--mobile">+{{ member.roles.length - 1 }}</UBadge></div>
         <div class="user-list-row__status"><span class="user-list-row__status-dot" :data-tone="statusColor(member.status)" role="img" :aria-label="statusLabel(member.status)" /><StatusBadge :tone="statusColor(member.status)" :label="statusLabel(member.status)" class="user-list-row__status-badge" /></div>
         <UIcon name="i-lucide-chevron-right" class="size-4 justify-self-center text-muted rtl:rotate-180" aria-hidden="true" />

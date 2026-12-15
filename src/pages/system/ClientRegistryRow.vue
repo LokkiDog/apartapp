@@ -4,24 +4,19 @@ const dateFormatter = new Intl.DateTimeFormat('ru-RU')
 
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { ClientModule, PlatformClient } from '@contracts/platform'
+import type { PlatformClient } from '@contracts/platform'
 import { StatusBadge } from '#fsd/shared/ui'
+import { clientModuleFields } from './client-modules'
 
 const props = defineProps<{
   client: PlatformClient
   layout: 'table' | 'list'
   actions: DropdownMenuItem[]
-  pending: boolean
   enteringClientId: string | null
 }>()
-const emit = defineEmits<{ enter: []; 'update:module': [field: ClientModule, enabled: boolean] }>()
+const emit = defineEmits<{ enter: []; 'open:modules': [event: MouseEvent] }>()
 
-const modules = [
-  { field: 'messagingEnabled', label: 'Сообщения' },
-  { field: 'guestsEnabled', label: 'Гости' },
-  { field: 'aiAgentsEnabled', label: 'ИИ-агенты' },
-  { field: 'automaticLinenCollectionEnabled', label: 'Автосбор белья' },
-] satisfies Array<{ field: ClientModule, label: string }>
+const moduleCount = computed(() => clientModuleFields.filter(field => props.client[field]).length)
 const table = computed(() => props.layout === 'table')
 const cell = computed(() => table.value ? 'td' : 'div')
 const createdOn = computed(() => dateFormatter.format(new Date(props.client.createdAt)))
@@ -61,22 +56,19 @@ const createdOn = computed(() => dateFormatter.format(new Date(props.client.crea
         class="registry-status"
       />
     </component>
-    <component :is="cell" :class="table ? '' : 'col-span-2 row-start-3 self-center min-[380px]:col-span-1'">
-      <div class="flex flex-wrap gap-x-3 lg:flex-col">
-        <USwitch
-          v-for="{ field, label } in modules"
-          :key="field"
-          :model-value="client[field]"
-          :label="label"
-          :aria-label="`${label}: ${client.name}`"
-          :disabled="pending"
-          class="min-h-11 items-center lg:min-h-8"
-          :ui="{ root: 'gap-2', label: 'text-xs' }"
-          @update:model-value="emit('update:module', field, $event)"
-        />
-      </div>
+    <component :is="cell" :class="table ? '' : 'col-span-2 row-start-3 self-center min-[400px]:col-span-1'">
+      <UButton
+        type="button"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        class="min-h-11 whitespace-nowrap tabular-nums"
+        aria-haspopup="dialog"
+        :aria-label="`Модули компании ${client.name}, включено ${moduleCount} из ${clientModuleFields.length}`"
+        @click="emit('open:modules', $event)"
+      >Модули&nbsp;· {{ moduleCount }}&nbsp;из&nbsp;{{ clientModuleFields.length }}</UButton>
     </component>
-    <component :is="cell" :class="table ? '!pe-4' : 'col-span-2 justify-self-end min-[380px]:col-span-1 min-[380px]:col-start-2 min-[380px]:row-start-3'">
+    <component :is="cell" :class="table ? '!pe-4' : 'col-span-2 justify-self-end min-[400px]:col-span-1 min-[400px]:col-start-2 min-[400px]:row-start-3'">
       <div class="flex items-center justify-end gap-0.5">
         <UButton
           color="primary"

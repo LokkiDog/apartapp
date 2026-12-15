@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useCurrentUser } from '#fsd/shared/auth'
+import { AppearancePanel } from '#fsd/features/change-appearance'
 import CrmBrandMark from './CrmBrandMark.vue'
 import { PasskeySettings } from '#fsd/features/manage-passkeys'
 import type { DropdownMenuItem } from '@nuxt/ui'
@@ -52,6 +53,7 @@ async function logout() {
           <span class="hidden border-s border-[var(--color-line)] ps-3 text-sm text-[var(--color-muted)] sm:block">Панель управления</span>
         </div>
         <div class="flex shrink-0 items-center gap-1">
+          <AppearancePanel v-if="user" :key="user.id" compact />
           <UDropdownMenu :items="accountActions" :content="{ align: 'end' }" :ui="{ item: 'min-h-11 cursor-pointer' }">
             <UButton
               color="neutral"

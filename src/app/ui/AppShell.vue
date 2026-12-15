@@ -10,7 +10,7 @@ import {
 import { useNetworkStatus } from "#fsd/shared/lib";
 import { useNotificationState } from "#fsd/features/manage-notifications";
 import { unregisterPushSubscription } from "#fsd/features/manage-push-subscription";
-import LanguageSwitcher from "./LanguageSwitcher.vue";
+import { AppearancePanel } from "#fsd/features/change-appearance";
 import { PasskeySettings } from "#fsd/features/manage-passkeys";
 import UserMenu from "./UserMenu.vue";
 import { ReleaseAnnouncement, useReleaseAnnouncement } from "#fsd/features/release-announcement";
@@ -239,7 +239,7 @@ async function logout() {
           ><CrmBrandMark /></NuxtLink
         >
         <div class="app-topbar__actions">
-          <LanguageSwitcher />
+          <AppearancePanel v-if="user" :key="user.id" compact />
           <div class="relative shrink-0">
             <UButton
               to="/notifications"

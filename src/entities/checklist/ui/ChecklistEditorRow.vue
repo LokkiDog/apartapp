@@ -88,7 +88,7 @@ async function finishAndFocusLabel() {
         ref="labelButton"
         type="button"
         :disabled="disabled"
-        class="min-h-11 w-full cursor-text break-words rounded-lg py-2 text-start text-sm hover:bg-[var(--color-primary)]/6 active:bg-[var(--color-primary)]/10 focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-default"
+        class="min-h-11 w-full cursor-text break-words rounded-lg px-[var(--row-inset)] py-2 text-start text-sm hover:bg-[var(--color-primary)]/6 active:bg-[var(--color-primary)]/10 focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-default"
         :class="{ 'font-semibold': group, 'text-[var(--color-muted)]': !label }"
         @click="emit('edit')"
       >{{ label || placeholder }}</button>

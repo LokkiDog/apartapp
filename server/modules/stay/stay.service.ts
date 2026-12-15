@@ -51,15 +51,17 @@ export async function listStays(actor: Actor, query: StayListQuery = {}, stayId?
   }
   if (query.onlyVika) {
     requireRole(actor, 'administrator')
-    criteria.push(exists(db.select({ apartmentId: apartmentManagers.apartmentId })
-      .from(apartmentManagers)
-      .innerJoin(users, eq(apartmentManagers.userId, users.id))
-      .where(and(
-        eq(apartmentManagers.apartmentId, stays.apartmentId),
-        eq(apartmentManagers.organizationId, actor.organizationId),
-        eq(users.organizationId, actor.organizationId),
-        eq(users.isVika, true)
-      ))))
+    if (actor.vikaEnabled) {
+      criteria.push(exists(db.select({ apartmentId: apartmentManagers.apartmentId })
+        .from(apartmentManagers)
+        .innerJoin(users, eq(apartmentManagers.userId, users.id))
+        .where(and(
+          eq(apartmentManagers.apartmentId, stays.apartmentId),
+          eq(apartmentManagers.organizationId, actor.organizationId),
+          eq(users.organizationId, actor.organizationId),
+          eq(users.isVika, true)
+        ))))
+    }
   }
   if (query.from) {
     const inRange = gt(stays.checkOutOn, query.from)

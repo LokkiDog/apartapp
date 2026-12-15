@@ -25,6 +25,7 @@ export interface Actor {
   aiAgentsEnabled?: boolean
   messagingEnabled?: boolean
   automaticLinenCollectionEnabled?: boolean
+  vikaEnabled?: boolean
   organizationStatus?: 'active' | 'blocked'
   platformSessionId?: string
   contextRevision?: string

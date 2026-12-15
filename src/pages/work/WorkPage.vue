@@ -1815,7 +1815,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
           <div class="work-task-row__content">
             <NuxtLink
               :to="workHref('task', task.id)"
-              class="block rounded-lg p-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+              class="block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
               ><p class="truncate font-semibold">
                 <UBadge v-if="task.category === 'cash'" color="primary" variant="soft" size="xs" class="mr-2 align-middle">{{ t('cash.category') }}</UBadge>
                 <span
@@ -1845,7 +1845,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
           </div>
           <NuxtLink
             :to="workHref('task', task.id)"
-            class="work-task-row__metadata block rounded-lg p-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+            class="work-task-row__metadata block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
           >
             <p class="truncate text-sm text-[var(--color-muted)]">
               {{ task.apartment.hotel.name }} ·
@@ -1924,7 +1924,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
               <div class="work-task-row__content">
                 <NuxtLink
                   :to="workHref('task', task.id)"
-                  class="block rounded-lg p-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+                  class="block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
                 >
                   <p class="truncate font-semibold">
                     <span
@@ -1944,7 +1944,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
               </div>
               <NuxtLink
                 :to="workHref('task', task.id)"
-                class="work-task-row__metadata block rounded-lg p-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+                class="work-task-row__metadata block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
               >
                 <p class="truncate text-sm text-[var(--color-muted)]">
                   {{ task.apartment.hotel.name }} ·

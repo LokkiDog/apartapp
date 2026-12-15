@@ -28,17 +28,19 @@ const client: PlatformClient = {
   guestsEnabled: false,
   aiAgentsEnabled: false,
   automaticLinenCollectionEnabled: true,
+  vikaEnabled: true,
   administrators: [{ id: 'admin', name: 'Анна', email: 'admin@example.com', status: 'active', isSuperuser: false }]
 }
 
-function mountRegistry(clients = ref<PlatformClient[]>([]), refresh = vi.fn()) {
+function mountRegistry(clients = ref<PlatformClient[]>([])) {
   vi.stubGlobal('useAsyncData', (key: string) => key === 'system-clients'
-    ? { data: clients, status: computed(() => clients.value.length ? 'success' : 'idle'), error: ref(null), refresh }
+    ? { data: clients, status: computed(() => clients.value.length ? 'success' : 'idle'), error: ref(null), refresh: vi.fn() }
     : { data: ref([]), error: ref(new Error('Request failed')) })
   for (const [name, value] of Object.entries({ computed, reactive, ref, useToast: () => ({ add: vi.fn() }) })) {
     vi.stubGlobal(name, value)
   }
   return mount({ components: { ClientsPage }, template: '<Suspense><ClientsPage /></Suspense>' }, {
+    attachTo: document.body,
     global: {
       stubs: {
         UAlert: { props: ['description'], template: '<div>{{ description }}</div>' },
@@ -50,10 +52,22 @@ function mountRegistry(clients = ref<PlatformClient[]>([]), refresh = vi.fn()) {
         UInput: true,
         USelect: true,
         USkeleton: true,
+        USlideover: {
+          props: ['open', 'title', 'description', 'content'],
+          emits: ['update:open'],
+          methods: {
+            close() {
+              this.$emit('update:open', false)
+              this.content?.onCloseAutoFocus(new Event('closeAutoFocus', { cancelable: true }))
+            }
+          },
+          template: '<section v-if="open" role="dialog"><h2>{{ title }}</h2><p>{{ description }}</p><button @click="close">Закрыть</button><slot name="body" /></section>'
+        },
         USwitch: {
-          props: ['modelValue', 'disabled'],
+          inheritAttrs: false,
+          props: ['modelValue', 'disabled', 'label'],
           emits: ['update:modelValue'],
-          template: '<input type="checkbox" :checked="modelValue" :disabled="disabled" @change="$emit(\'update:modelValue\', $event.target.checked)" />'
+          template: '<button role="switch" :aria-checked="modelValue" :aria-label="label" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)">{{ label }}</button><slot name="description" />'
         }
       }
     }
@@ -77,26 +91,73 @@ it('renders the client registry even when connection requests fail', async () =>
   }
 })
 
-it('saves the selected client’s automatic linen collection switch and displays its refreshed value', async () => {
-  const other = { ...client, id: 'second', name: 'Bansko Stay' }
+it('opens one panel for the selected client and updates both counts after saving', async () => {
+  const other = { ...client, id: 'second', name: 'Bansko Stay', vikaEnabled: false }
   const clients = ref<PlatformClient[]>([client, other])
-  const request = vi.fn().mockResolvedValue(undefined)
+  let completeSave!: (value: { automaticLinenCollectionEnabled: boolean }) => void
+  const request = vi.fn().mockReturnValue(new Promise(resolve => { completeSave = resolve }))
   vi.stubGlobal('$fetch', request)
-  const wrapper = mountRegistry(clients, vi.fn(async () => {
-    clients.value = [{ ...client, automaticLinenCollectionEnabled: false }, other]
-  }))
+  const wrapper = mountRegistry(clients)
   try {
     await flushPromises()
-    const toggle = wrapper.get<HTMLInputElement>('tbody input[aria-label="Автосбор белья: Pirin Stay"]')
-    expect(toggle.element.checked).toBe(true)
-    await toggle.setValue(false)
-    await flushPromises()
+    expect(wrapper.find('[role="switch"]').exists()).toBe(false)
+    const trigger = wrapper.get('tbody button[aria-label="Модули компании Pirin Stay, включено 3 из 5"]')
+    await trigger.trigger('click')
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(dialog.text()).toContain(client.name)
+    expect(dialog.text()).toContain('Только Викины')
+    expect(wrapper.findAll('[role="dialog"]')).toHaveLength(1)
+
+    const toggle = dialog.get('[role="switch"][aria-label="Автосбор белья"]')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    await toggle.trigger('click')
+    expect(dialog.get<HTMLButtonElement>('[role="switch"][aria-label="Гости"]').element.disabled).toBe(true)
     expect(request).toHaveBeenCalledWith('/api/system/clients/first', {
       method: 'PATCH', body: { automaticLinenCollectionEnabled: false }
     })
-    expect(toggle.element.checked).toBe(false)
-    expect(wrapper.get<HTMLInputElement>('tbody input[aria-label="Автосбор белья: Bansko Stay"]').element.checked).toBe(true)
-    expect(wrapper.get<HTMLInputElement>('ul[aria-label="Реестр клиентов"] input[aria-label="Автосбор белья: Pirin Stay"]').element.checked).toBe(false)
+    completeSave({ automaticLinenCollectionEnabled: false })
+    await flushPromises()
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(trigger.attributes('aria-label')).toContain('2 из 5')
+    expect(wrapper.find('ul[aria-label="Реестр клиентов"] button[aria-label="Модули компании Pirin Stay, включено 2 из 5"]').exists()).toBe(true)
+    expect(clients.value[1]?.automaticLinenCollectionEnabled).toBe(true)
+
+    await dialog.get('button').trigger('click')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(trigger.element)
+    await wrapper.get('ul[aria-label="Реестр клиентов"] button[aria-label="Модули компании Bansko Stay, включено 2 из 5"]').trigger('click')
+    expect(wrapper.get('[role="dialog"]').text()).toContain(other.name)
+    expect(wrapper.get('[role="switch"][aria-label="Вика"]').attributes('aria-checked')).toBe('false')
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps the saved module state on error and allows retrying from the panel', async () => {
+  const clients = ref<PlatformClient[]>([client])
+  const request = vi.fn()
+    .mockRejectedValueOnce({ data: { statusMessage: 'Ошибка сохранения' } })
+    .mockResolvedValueOnce({ vikaEnabled: false })
+  vi.stubGlobal('$fetch', request)
+  const wrapper = mountRegistry(clients)
+  try {
+    await flushPromises()
+    const trigger = wrapper.get('tbody button[aria-haspopup="dialog"]')
+    await trigger.trigger('click')
+    const dialog = wrapper.get('[role="dialog"]')
+    const toggle = dialog.get('[role="switch"][aria-label="Вика"]')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(dialog.get('[role="alert"]').text()).toBe('Ошибка сохранения')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(trigger.attributes('aria-label')).toContain('3 из 5')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(dialog.find('[role="alert"]').exists()).toBe(false)
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(trigger.attributes('aria-label')).toContain('2 из 5')
+    expect(request).toHaveBeenCalledTimes(2)
   } finally {
     wrapper.unmount()
     vi.unstubAllGlobals()

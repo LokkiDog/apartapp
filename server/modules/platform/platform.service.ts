@@ -84,6 +84,9 @@ export async function updateClient(actor: Actor, id: string, input: z.infer<type
     if (input.automaticLinenCollectionEnabled !== undefined && input.automaticLinenCollectionEnabled !== previous.automaticLinenCollectionEnabled) {
       await tx.insert(platformAuditLogs).values({ actorId: actor.id, organizationId: id, action: input.automaticLinenCollectionEnabled ? 'client.automatic_linen_collection_enabled' : 'client.automatic_linen_collection_disabled' })
     }
+    if (input.vikaEnabled !== undefined && input.vikaEnabled !== previous.vikaEnabled) {
+      await tx.insert(platformAuditLogs).values({ actorId: actor.id, organizationId: id, action: input.vikaEnabled ? 'client.vika_enabled' : 'client.vika_disabled' })
+    }
     if (input.messagingEnabled === false || input.status === 'blocked') {
       await tx.delete(messagingOutbox).where(eq(messagingOutbox.organizationId, id))
       await tx.update(messagingMessages).set({ status: 'canceled' }).where(and(eq(messagingMessages.organizationId, id), eq(messagingMessages.status, 'pending')))

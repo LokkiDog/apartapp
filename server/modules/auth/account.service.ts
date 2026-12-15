@@ -229,6 +229,15 @@ export async function setVikaUser(actor: Actor, userId: string, isVika: boolean)
   requireRole(actor, 'administrator')
   const user = await db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${actor.organizationId}))`)
+    const [organization] = await tx.select({ enabled: organizations.vikaEnabled }).from(organizations)
+      .where(and(eq(organizations.id, actor.organizationId), eq(organizations.status, 'active'))).for('share')
+    if (!organization?.enabled) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Функция «Вика» отключена для клиента',
+        data: { code: 'VIKA_DISABLED' }
+      })
+    }
     const target = await tx.query.users.findFirst({ where: and(eq(users.id, userId), eq(users.organizationId, actor.organizationId)) })
     if (!target) throw createError({ statusCode: 404, statusMessage: 'Пользователь не найден' })
     if (isVika && (target.status === 'archived' || !isApartmentOwnerEligible(target.roles))) {
