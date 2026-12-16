@@ -1,4 +1,29 @@
 {
+  "availability": {
+    "title": "Free dates",
+    "exact": "Exact dates",
+    "flexible": "Flexible dates",
+    "nights": "Nights",
+    "minimum": "Min. nights",
+    "rooms": "Minimum rooms",
+    "types": "Apartment types",
+    "any": "Any",
+    "search": "Search",
+    "invalid": "Check the dates, number of nights and guest count.",
+    "outside": "Choose dates within the available period.",
+    "nearby": "Shift arrival by days",
+    "empty": "No apartments match your search.",
+    "found": "Apartments — {rooms} · Periods — {periods}",
+    "arrival": "Earliest arrival",
+    "duration": "Longest periods first",
+    "hotel": "By hotel",
+    "capacity": "Up to {count} people",
+    "copy": "Copy offer",
+    "copied": "Copied",
+    "intro": "Available stays",
+    "select": "Include in offer",
+    "readOnly": "You can only book apartments assigned to you."
+  },
   "bookingHome": {
     "settings": "Home settings",
     "title": "Home page",
@@ -1474,6 +1499,7 @@
     "description": "{brand} updates, organized by version.",
     "version": "Version {version}",
     "titles": {
+      "bookingAvailability": "Apartment availability and booking dashboard",
       "bookingPeriodsAndAppearance": "Booking periods and CRM appearance",
       "checklistsCleaningPhotosAndBookingMoves": "Checklists, apartment photos in cleanings, and booking moves",
       "accountAndWork": "Profile, security and work tools",
@@ -1488,6 +1514,9 @@
       "fixed": "Fixed"
     },
     "items": {
+      "availabilitySearch": "{highlight} in Bookings lets you filter by dates, nights, guests, amenities, hotels, apartment types and individual apartments. Only my apartments is on by default.",
+      "availabilityOffer": "{highlight} can include several selected options. If your dates are taken, try shifting arrival by up to 3, 7 or 14 days. Select an available period to start a booking with dates and guest counts filled in.",
+      "bookingDashboard": "{highlight} is now available to administrators in home settings. It shows arrivals, departures and occupied apartments for the next seven days.",
       "bookingPeriodFilter": "{highlight} in the booking list accepts any date range or the full current month, quarter, or year. It includes past and upcoming bookings with at least one night in the range.",
       "bookingHotelGroups": "{highlight} brings each hotel’s apartments together and works with the booking filters. Your grouping is saved in this browser.",
       "bookingFromApartment": "{highlight}. The plus button in the apartment and hotel lists opens the form with the apartment already selected.",
@@ -1548,6 +1577,9 @@
       "apartmentLinenSetting": "{highlight}. The automatic linen collection setting persists when you reopen the apartment."
     },
     "highlights": {
+      "availabilitySearch": "Availability search",
+      "availabilityOffer": "Guest offers",
+      "bookingDashboard": "Booking dashboard",
       "bookingPeriodFilter": "Booking date filter",
       "bookingHotelGroups": "Group by hotel",
       "bookingFromApartment": "Book from an apartment row",

@@ -63,6 +63,7 @@ Protected API lists that depend on the authenticated user (for example cleanings
 
 ## Verification
 
+- Before every push, review and update «Что нового» in `shared/config/changelog.ts` and the RU/EN/HE `changelog` translations. If an entry already exists for today, add the changes to that entry; otherwise, create a new patch entry for today.
 - Normal checks: `npm test`, `npm run typecheck`, `npm run build`, and `git diff --check`.
 - `npm run lint:fsd` checks FSD boundaries; if it fails with `EMFILE: too many open files, watch`, report it as an environment limitation rather than changing code to bypass it.
 - Do not run browser/E2E checks unless the user explicitly requests them.

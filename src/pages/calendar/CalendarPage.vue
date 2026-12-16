@@ -17,6 +17,8 @@ import StayBookingRow from './StayBookingRow.vue'
 import ApartmentBookingsView from './ApartmentBookingsView.vue'
 import StayBookingsPanel from './StayBookingsPanel.vue'
 import IcalConflictPanel from './IcalConflictPanel.vue'
+import AvailabilitySearch from './AvailabilitySearch.vue'
+import type { AvailabilityBooking, FreeWindow } from '@contracts/availability'
 import StayGuestSelection from './StayGuestSelection.vue'
 import { useI18n } from 'vue-i18n'
 import { assignMonthWeekLanes, staySegmentGridStyle } from './model/calendar-timeline'
@@ -91,7 +93,7 @@ const agendaStatusOptions = computed(() => [
 ])
 const preferencesKey = 'aparts.calendar.preferences-v2'
 const preferences = reactive<BookingPreferences>(restoreBookingPreferences(null, null, null, null))
-const bookingView = computed<BookingView>(() => preferences.layout === 'calendar' ? 'calendar' : preferences.grouping)
+const bookingView = computed<BookingView>(() => preferences.layout === 'list' ? preferences.grouping : preferences.layout)
 const selectedPeriod = computed(() => bookingView.value === 'calendar' ? null : filters.value.period)
 function periodPresets() {
   const today = todayKey()
@@ -169,7 +171,13 @@ function stayFormPayload(state: StayForm) {
     childCount: state.childCount === '' ? null : state.childCount
   }
 }
+const searchWindow = ref<FreeWindow | null>(null)
+const availability = ref<InstanceType<typeof AvailabilitySearch> | null>(null)
 function validate(state: StayForm) {
+  const range = searchWindow.value
+  if (range && (state.checkInOn < range.from || state.checkOutOn > range.to)) {
+    return [{ name: 'checkInOn', message: t('availability.outside') }]
+  }
   return editingStay.value?.source === 'ical' ? validateImportedStay(stayFormPayload(state)) : validateStay(state)
 }
 const showGuestDetails = computed(() => Boolean(user.value?.roles.some(role => ['administrator', 'manager'].includes(role))))
@@ -227,6 +235,7 @@ function matchesOwnerFilters(managers: Stay['apartment']['managers']) {
 const range = computed(() => bookingCalendarRange(calendarLayout.value, calendarPeriod.value, cursor.value))
 const scopeReady = computed(() => isPropertyScopeReady(propertyScope.value))
 const stayQuery = computed(() => {
+  if (bookingView.value === 'availability') return null
   if (!filterStorageKey.value || restoredFilterKey.value !== filterStorageKey.value) return null
   if (waitingForVika.value) return null
   const dateQuery = bookingView.value === 'calendar'
@@ -423,6 +432,7 @@ function markersForApartmentWeek(apartmentId: string) { return calendarEventMark
 function isStayDateDisabled(date: DateValue) {
   if (!form.apartmentId) return false
   const day = date.toString()
+  if (searchWindow.value) return day < searchWindow.value.from || day > searchWindow.value.to
   const selectedStart = form.checkInOn
   return (stays.value ?? [])
     .filter(stay => stay.apartmentId === form.apartmentId && stay.id !== editingStay.value?.id)
@@ -472,7 +482,14 @@ function monthWeekStyle(laneCount: number, expanded: boolean, hasToggle: boolean
 
 function shift(direction: number) { cursor.value = shiftCalendarCursor(effectivePeriod.value, cursor.value, direction) }
 function goToday() { cursor.value = todayKey(); lastTodayScrollKey = ''; void scrollCalendarToToday() }
+function bookWindow({ apartmentId, window, ...values }: AvailabilityBooking) {
+  if (!creatableApartmentIds.value.has(apartmentId)) return
+  openCreate(apartmentId)
+  searchWindow.value = window
+  Object.assign(form, values)
+}
 function openCreate(apartmentId?: string) {
+  searchWindow.value = null
   if (!canCreateStays.value || (apartmentId && !creatableApartmentIds.value.has(apartmentId))) return
   editingStay.value = null
   Object.assign(form, emptyStayForm(), { apartmentId: apartmentId ?? '' })
@@ -482,6 +499,7 @@ function openCreate(apartmentId?: string) {
   open.value = true
 }
 function openEdit(stay: Stay) {
+  searchWindow.value = null
   editingStay.value = stay
   Object.assign(form, {
     apartmentId: stay.apartmentId,
@@ -580,6 +598,7 @@ async function saveStay() {
     else await $fetch('/api/stays', { method: 'POST', body: { ...form, guestId: draftGuest.value?.id } })
     open.value = false
     editingStay.value = null
+    void availability.value?.reload()
     await Promise.all([
       editing && selectedStay.value?.id === editing.id ? refreshStayDetails() : refresh(),
       refreshNuxtData('calendar-ical-conflicts')
@@ -602,8 +621,10 @@ async function saveStay() {
       if (editing && selectedStay.value?.id === editing.id) void refreshStayDetails()
       else void refresh()
     } else if (code === 'STAY_OVERLAP' && moving) apartmentError.value = t('calendar.moveOverlap')
-    else if (code === 'STAY_OVERLAP') error.value = t('icalImport.dateOverlap')
-    else if (code === 'GUEST_CONTACT_CONFLICT') error.value = t('guests.contactConflict')
+    else if (code === 'STAY_OVERLAP') {
+      error.value = t('icalImport.dateOverlap')
+      void availability.value?.reload()
+    } else if (code === 'GUEST_CONTACT_CONFLICT') error.value = t('guests.contactConflict')
     else if (code === 'STAY_GUEST_NOT_FOUND') error.value = t('guests.stayGuestUnavailable')
     else if (code === 'GUEST_DIRECTORY_UNAVAILABLE') error.value = t('guests.stayDirectoryUnavailable')
     else error.value = cause?.data?.statusMessage ?? t('common.error')
@@ -634,7 +655,9 @@ async function saveStay() {
           <span class="bookings-toolbar__label bookings-toolbar__calendar-label">{{ t('calendar.calendar') }}</span>
           <UIcon name="i-lucide-calendar-days" class="bookings-toolbar__calendar-icon size-4" aria-hidden="true" />
         </UButton>
+        <UButton :variant="preferences.layout === 'availability' ? 'solid' : 'ghost'" color="primary" :aria-pressed="preferences.layout === 'availability'" @click="preferences.layout = 'availability'">{{ t('availability.title') }}</UButton>
       </div>
+      <template v-if="bookingView !== 'availability'">
       <USelect v-if="bookingView !== 'calendar'" v-model="preferences.grouping" :items="groupingOptions" :aria-label="t('bookingWorkspace.grouping')" :ui="{ item: 'min-h-11 cursor-pointer', itemLabel: 'text-left' }" class="bookings-toolbar__grouping" />
       <div v-else class="bookings-toolbar__subviews" role="group" :aria-label="t('bookingWorkspace.calendarLayout')">
         <UButton variant="ghost" :aria-pressed="calendarLayout === 'timeline'" @click="calendarLayout = 'timeline'">{{ t('bookingWorkspace.timeline') }}</UButton>
@@ -714,9 +737,13 @@ async function saveStay() {
         </UPopover>
         <UButton v-if="bookingView === 'calendar'" icon="i-lucide-plus" :aria-label="t('bookingWorkspace.newBooking')" :disabled="!canCreateStays" :title="!canCreateStays ? t('calendar.noOwnedApartments') : undefined" @click="openCreate()"><span class="bookings-action-label">{{ t('bookingWorkspace.newBooking') }}</span></UButton>
       </div>
+      </template>
     </div>
 
-    <div class="bookings-content" :class="{ 'bookings-content--calendar': bookingView === 'calendar' }">
+    <AvailabilitySearch v-if="bookingView === 'availability' && userScope" :key="userScope" ref="availability"
+      :scope="userScope" :apartments="apartments ?? []" :creatable="creatableApartmentIds" :today="todayKey()"
+      :show-vika="Boolean(showVikaFilter && vikaAccount)" :load-error="Boolean(apartmentsError)" @book="bookWindow" />
+    <div v-else-if="bookingView !== 'availability'" class="bookings-content" :class="{ 'bookings-content--calendar': bookingView === 'calendar' }">
     <div v-if="status === 'pending' || waitingForVika" class="bookings-loading grid gap-3" role="status" :aria-label="t('common.pageLoading')"><USkeleton v-for="item in 6" :key="item" class="h-20 rounded-2xl" /></div>
 
     <UAlert v-if="staysError" color="error" orientation="horizontal" role="alert" :description="t('common.error')"><template #actions><UButton color="error" variant="ghost" @click="refresh()">{{ t('bookingWorkspace.retry') }}</UButton></template></UAlert>
@@ -971,7 +998,7 @@ async function saveStay() {
             <ApartmentSelect
               v-model="form.apartmentId"
               :apartments="formApartments"
-              :disabled="Boolean(apartmentMoveRestriction) || pending"
+              :disabled="Boolean(searchWindow || apartmentMoveRestriction) || pending"
               @update:model-value="apartmentError = ''"
             />
           </UFormField>
@@ -1018,6 +1045,12 @@ async function saveStay() {
 </template>
 
 <style scoped>
+.bookings-toolbar { flex-wrap: wrap; }
+.bookings-toolbar__views > button { min-height: 44px; }
+@media (max-width: 767px) {
+  .bookings-toolbar .bookings-toolbar__views { flex: 1 0 100%; }
+  .bookings-toolbar__views > button { font-size: 12px; padding-inline: 5px; }
+}
 .calendar-controls__scope :deep(.property-scope-filter__apartment-field) {
   grid-column: 1 / -1;
 }
