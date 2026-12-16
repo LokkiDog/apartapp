@@ -268,7 +268,7 @@ function isCurrentIcalConflict(apartmentId: string, imported: ConflictStay & { i
     && imported.checkInOn < existing.checkOutOn && existing.checkInOn < imported.checkOutOn
 }
 
-export async function listIcalConflicts(actor: Actor) {
+export async function currentIcalOverlaps(actor: Actor) {
   requireRole(actor, 'administrator', 'manager')
   const isAdministrator = actor.roles.includes('administrator')
   const conflicts = await db.query.icalConflicts.findMany({
@@ -280,10 +280,14 @@ export async function listIcalConflicts(actor: Actor) {
     },
     orderBy: (table, { desc }) => [desc(table.createdAt)]
   })
-  const visibleConflicts = conflicts.filter(conflict =>
+  return conflicts.filter(conflict =>
     isCurrentIcalConflict(conflict.apartmentId, conflict.importedStay, conflict.existingStay)
     && (isAdministrator || conflict.apartment.managerAssignments.some(item => item.userId === actor.id))
   )
+}
+
+export async function listIcalConflicts(actor: Actor) {
+  const visibleConflicts = await currentIcalOverlaps(actor)
   return Promise.all(visibleConflicts.map(async ({ id, status, apartmentId, apartment, importedStay, existingStay }) => {
     const { icalFeed: _feed, ...imported } = importedStay
     return {

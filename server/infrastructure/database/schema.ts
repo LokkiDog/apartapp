@@ -836,6 +836,15 @@ export const systemNotificationEmailPreferences = pgTable('system_notification_e
   check('system_notification_email_category_check', sql`${table.category} in ('setup', 'registration', 'invitationFailure')`)
 ])
 
+export const dashboardPreferences = pgTable('dashboard_preferences', {
+  organizationId: uuid('organization_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  view: text('view').$type<import('@contracts/dashboard-bookings').DashboardPreference['view']>().notNull()
+}, table => [
+  primaryKey({ columns: [table.organizationId, table.userId] }),
+  check('dashboard_preferences_view_check', sql`${table.view} in ('cleanings', 'bookings')`)
+])
+
 export const notificationPreferences = pgTable('notification_preferences', {
   organizationId: uuid('organization_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

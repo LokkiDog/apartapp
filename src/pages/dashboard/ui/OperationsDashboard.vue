@@ -1,88 +1,43 @@
 <script setup lang="ts">
 import type { DashboardOperationsResponse, OperationsReason, PreparationState } from '@contracts/dashboard-operations'
 import { useI18n } from 'vue-i18n'
-import { useCurrentUser } from '#fsd/shared/auth'
-import { useNotificationState } from '#fsd/features/manage-notifications'
 import { EmptyState, MetricTile, StatusBadge } from '#fsd/shared/ui'
-import { formatDate, formatDateTime } from '#fsd/shared/lib'
+import { formatDate } from '#fsd/shared/lib'
 import OperationsAttentionPanel from './OperationsAttentionPanel.vue'
 
-const user = useCurrentUser()
-const notifications = useNotificationState()
+const props = defineProps<{ data: DashboardOperationsResponse }>()
+const data = toRef(props, 'data')
 const { t, locale } = useI18n()
-const key = computed(() => `dashboard-operations:attention-v2:problems-v1:week-v2:${user.value?.organizationId}:${user.value?.id}`)
-const { data, status, error, refresh } = await useAsyncData(key, () =>
-  user.value?.roles.includes('administrator') ? $fetch<DashboardOperationsResponse>('/api/dashboard/operations') : Promise.resolve(null),
-{ server: false, default: () => null, watch: [user] })
-const updatedTime = computed(() => data.value
-  ? new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' }).format(new Date(data.value.generatedAt))
-  : '')
 const allArrivals = ref(false)
 const arrivalsFilter = ref<'all' | 'today' | 'turnovers'>('all')
-const arrivals = computed(() => data.value?.arrivals.filter(a => {
-  if (arrivalsFilter.value === 'today') return a.date === data.value?.today
-  if (arrivalsFilter.value === 'turnovers') return a.date === data.value?.today && a.turnover
+const arrivals = computed(() => data.value.arrivals.filter(a => {
+  if (arrivalsFilter.value === 'today') return a.date === data.value.today
+  if (arrivalsFilter.value === 'turnovers') return a.date === data.value.today && a.turnover
   return allArrivals.value || a.date <= tomorrow.value
-}) ?? [])
+}))
 const tomorrow = computed(() => {
-  if (!data.value) return ''
   const value = new Date(`${data.value.today}T12:00:00Z`)
   value.setUTCDate(value.getUTCDate() + 1)
   return value.toISOString().slice(0, 10)
 })
-const workLink = (filter?: string, cleanerId?: string, date = data.value?.today, tasks = false) => ({ path: '/work', query: { date, ...(filter ? { filter } : {}), ...(cleanerId ? { cleanerId } : {}), ...(tasks ? { tab: 'tasks' } : {}) } })
-const metrics = computed(() => data.value ? [
+const workLink = (filter?: string, cleanerId?: string, date = data.value.today, tasks = false) => ({ path: '/work', query: { date, ...(filter ? { filter } : {}), ...(cleanerId ? { cleanerId } : {}), ...(tasks ? { tab: 'tasks' } : {}) } })
+const metrics = computed(() => [
   { label: 'total', value: data.value.summary.total, filter: undefined, icon: 'i-lucide-broom' },
   { label: 'completed', value: data.value.summary.completed, filter: 'completed', icon: 'i-lucide-check-check' },
   { label: 'inProgress', value: data.value.summary.inProgress, filter: 'in_progress', icon: 'i-lucide-brush-cleaning' },
   { label: 'notStarted', value: data.value.summary.notStarted, filter: 'not_started', icon: 'i-lucide-clock-3' }
-] : [])
+])
 const reasonLabel = (reasons: OperationsReason[]) => reasons.map(r => t(`operations.reasons.${r}`)).join(' · ')
 const stateTone = (state: PreparationState) => state === 'completed' ? 'success' : state === 'unknown' || state === 'unassigned' ? 'warning' : 'info'
 const weekDate = (date: string) => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'Europe/Sofia' }).format(new Date(`${date}T12:00:00Z`))
-const weekDay = (date: string) => date === data.value?.today ? t('operations.today') : new Intl.DateTimeFormat(locale.value, { weekday: 'short', timeZone: 'Europe/Sofia' }).format(new Date(`${date}T12:00:00Z`))
+const weekDay = (date: string) => date === data.value.today ? t('operations.today') : new Intl.DateTimeFormat(locale.value, { weekday: 'short', timeZone: 'Europe/Sofia' }).format(new Date(`${date}T12:00:00Z`))
 const weekCount = (kind: 'cleanings' | 'urgent', count: number) => t(`operations.weekCounts.${kind}.${new Intl.PluralRules(locale.value).select(count)}`, { count })
 function showArrivals(filter: 'today' | 'turnovers') { arrivalsFilter.value = arrivalsFilter.value === filter ? 'all' : filter }
-watch([notifications.cleaningRevision, notifications.taskRevision, notifications.revision], () => { void refresh() })
-let timer: ReturnType<typeof setInterval> | undefined
-function refreshVisible() { if (document.visibilityState === 'visible') void refresh() }
-function checkDate() {
-  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-  if (data.value && data.value.today !== date && status.value !== 'pending') void refresh()
-}
-onMounted(() => {
-  timer = setInterval(checkDate, 30_000)
-  window.addEventListener('focus', refreshVisible)
-  document.addEventListener('visibilitychange', refreshVisible)
-})
-onBeforeUnmount(() => {
-  if (timer) clearInterval(timer)
-  window.removeEventListener('focus', refreshVisible)
-  document.removeEventListener('visibilitychange', refreshVisible)
-})
 </script>
 
 <template>
-  <div class="space-y-6" :aria-busy="status === 'pending'">
-    <UAlert v-if="error" color="error" orientation="horizontal" role="alert" :description="t('operations.loadError')">
-      <template #actions>
-        <UButton color="error" variant="ghost" icon="i-lucide-refresh-cw" :loading="status === 'pending'" @click="refresh()">{{ t('operations.retry') }}</UButton>
-      </template>
-    </UAlert>
-    <div v-else-if="!data" class="space-y-4" :aria-label="t('operations.loading')">
-      <div class="operations-today-metrics"><USkeleton v-for="n in 4" :key="n" class="h-24 rounded-2xl" /></div><USkeleton class="h-48 rounded-2xl" /><USkeleton class="h-64 rounded-2xl" />
-    </div>
-    <template v-else>
-      <section class="space-y-3" aria-labelledby="operations-today-title">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="operations-today-title" class="shrink-0 font-semibold">{{ t('operations.today') }}</h2>
-          <div class="flex min-w-0 items-center gap-1 text-xs text-[var(--color-muted)] sm:gap-2 sm:text-sm">
-            <span class="truncate" :title="formatDateTime(data.generatedAt)">{{ t('operations.updated', { date: updatedTime }) }}</span>
-            <UButton class="min-h-11 min-w-11 shrink-0" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="status === 'pending'" :aria-label="t('operations.refresh')" @click="refresh()" />
-          </div>
-        </div>
+  <div class="space-y-6">
         <div class="operations-today-metrics"><NuxtLink v-for="metric in metrics" :key="metric.label" :to="workLink(metric.filter)" class="dashboard-metric-link cursor-pointer"><MetricTile :label="t(`operations.${metric.label}`)" :value="metric.value" :icon="metric.icon" /></NuxtLink></div>
-      </section>
 
       <NuxtLink to="/problems" class="operations-problems surface" :data-alert="data.problems.openCount > 0">
         <UIcon name="i-lucide-triangle-alert" class="size-5 shrink-0" />
@@ -152,27 +107,10 @@ onBeforeUnmount(() => {
         </div>
         <EmptyState v-else icon="i-lucide-calendar-check" :title="t('operations.noArrivals')" :description="t('operations.noArrivalsDescription')" />
       </section>
-    </template>
   </div>
 </template>
 
 <style scoped>
-.operations-today-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.operations-today-metrics :deep(.metric-tile) { height: 100%; padding: 12px 6px; }
-.operations-today-metrics :deep(.metric-tile > div) { min-height: 32px; justify-content: center; }
-.operations-today-metrics :deep(.metric-tile > div > p) { font-size: 12px; line-height: 16px; text-align: center; }
-.operations-today-metrics :deep(.metric-tile > div > :last-child:not(p)) { display: none; }
-.operations-today-metrics :deep(.metric-tile > p) { margin-top: 4px; text-align: center; }
-@media (min-width: 360px) { .operations-today-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (min-width: 640px) {
-  .operations-today-metrics { gap: 12px; }
-  .operations-today-metrics :deep(.metric-tile) { padding: 16px; }
-  .operations-today-metrics :deep(.metric-tile > div) { justify-content: space-between; gap: 8px; }
-  .operations-today-metrics :deep(.metric-tile > div > p) { font-size: 14px; line-height: 20px; text-align: start; }
-  .operations-today-metrics :deep(.metric-tile > div > :last-child:not(p)) { display: inline-block; flex-shrink: 0; }
-  .operations-today-metrics :deep(.metric-tile > p) { margin-top: 12px; text-align: start; }
-}
-
 .operations-problems { display: flex; min-height: 64px; align-items: center; gap: 12px; padding: 12px 20px; color: var(--color-muted); cursor: pointer; transition: background-color 150ms; }
 .operations-problems[data-alert="true"] { background: var(--tone-danger-bg); color: var(--tone-danger-ink); }
 .operations-problems:hover { background: var(--color-surface-muted); }

@@ -44,6 +44,10 @@ export function findArrivalPreparation<T extends PreparationCleaning>(cleanings:
   return candidates.sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt)))[0]
 }
 
+export function preparationState(cleaning?: { status: string; assignments: unknown[] }) {
+  return !cleaning ? 'unknown' : cleaning.status === 'completed' ? 'completed' : cleaning.status === 'in_progress' ? 'in_progress' : cleaning.assignments.length ? 'assigned' : 'unassigned'
+}
+
 function cleaningAction(cleaning: Cleaning): OperationsAttention['action'] {
   return unfinished(cleaning.status) && !cleaning.assignments.length
     ? { kind: 'assign', href: `/work?cleaningId=${encodeURIComponent(cleaning.id)}` }
@@ -59,7 +63,7 @@ export function buildOperations(input: OperationsInput, now = new Date()): Omit<
     const priorStays = input.stays.filter(s => s.apartmentId === stay.apartmentId && s.id !== stay.id && s.checkInOn < stay.checkInOn)
     const previousDeparture = priorStays.reduce((latest, s) => s.checkOutOn > latest ? s.checkOutOn : latest, '')
     const cleaning = findArrivalPreparation(cleanings, stay, previousDeparture)
-    const state = !cleaning ? 'unknown' : cleaning.status === 'completed' ? 'completed' : cleaning.status === 'in_progress' ? 'in_progress' : cleaning.assignments.length ? 'assigned' : 'unassigned'
+    const state = preparationState(cleaning)
     const problems = input.problems.filter(p => p.apartmentId === stay.apartmentId)
     const guestCount = stay.adultCount === null || stay.childCount === null ? null : stay.adultCount + stay.childCount
     const reasons: OperationsReason[] = []

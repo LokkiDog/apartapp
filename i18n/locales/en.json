@@ -1,4 +1,26 @@
 {
+  "bookingHome": {
+    "settings": "Home settings",
+    "title": "Home page",
+    "bookings": "Bookings",
+    "saveError": "Could not save the home page preference",
+    "noName": "No guest name",
+    "next": "Arrival {date} · nights available {count}",
+    "noNext": "No upcoming arrivals",
+    "noneFree": "No apartments available",
+    "empty": "No bookings",
+    "arrivals": "Arrivals",
+    "departures": "Departures",
+    "occupied": "Occupied",
+    "free": "Free",
+    "inHouse": "In house",
+    "occupancy": "Occupancy",
+    "ratio": "{occupied} of {total}",
+    "conflict": "iCal conflict",
+    "events": "Arrivals and departures",
+    "tomorrow": "Tomorrow",
+    "available": "Available apartments"
+  },
   "appearance": {
     "loading": "Loading settings…",
     "loadError": "Could not load appearance settings.",

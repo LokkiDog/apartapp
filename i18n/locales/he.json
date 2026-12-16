@@ -1,4 +1,26 @@
 {
+  "bookingHome": {
+    "settings": "הגדרות דף הבית",
+    "title": "דף הבית",
+    "bookings": "הזמנות",
+    "saveError": "שמירת בחירת דף הבית נכשלה",
+    "noName": "שם לא צוין",
+    "next": "הגעה {date} · לילות פנויים {count}",
+    "noNext": "אין הגעות קרובות",
+    "noneFree": "אין דירות פנויות",
+    "empty": "אין הזמנות",
+    "arrivals": "הגעות",
+    "departures": "עזיבות",
+    "occupied": "תפוסות",
+    "free": "פנויות",
+    "inHouse": "מאוכלסות",
+    "occupancy": "תפוסה",
+    "ratio": "{occupied} מתוך {total}",
+    "conflict": "התנגשות iCal",
+    "events": "הגעות ועזיבות",
+    "tomorrow": "מחר",
+    "available": "דירות פנויות"
+  },
   "appearance": {
     "loading": "ההגדרות בטעינה…",
     "loadError": "טעינת הגדרות המראה נכשלה.",

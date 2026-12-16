@@ -4,7 +4,7 @@ import { useCurrentUser } from '#fsd/shared/auth'
 import { PageHeader } from '#fsd/shared/ui'
 
 const LegacyDashboard = defineAsyncComponent(() => import('./ui/LegacyDashboard.vue'))
-const OperationsDashboard = defineAsyncComponent(() => import('./ui/OperationsDashboard.vue'))
+const AdminDashboard = defineAsyncComponent(() => import('./ui/AdminDashboard.vue'))
 const user = useCurrentUser()
 const { t } = useI18n()
 const administrator = computed(() => Boolean(user.value?.roles.includes('administrator')))
@@ -15,7 +15,7 @@ const accountKey = computed(() => user.value ? `${user.value.organizationId}:${u
   <section class="page-wrap space-y-6">
     <template v-if="administrator">
       <PageHeader :title="t('nav.home')" />
-      <OperationsDashboard :key="accountKey" />
+      <AdminDashboard :key="accountKey" />
     </template>
     <LegacyDashboard v-else-if="user" :key="accountKey" />
     <div v-else class="space-y-4" :aria-label="t('operations.loading')" aria-busy="true">
