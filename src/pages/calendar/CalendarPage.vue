@@ -93,7 +93,11 @@ const agendaStatusOptions = computed(() => [
 ])
 const preferencesKey = 'aparts.calendar.preferences-v2'
 const preferences = reactive<BookingPreferences>(restoreBookingPreferences(null, null, null, null))
-const bookingView = computed<BookingView>(() => preferences.layout === 'list' ? preferences.grouping : preferences.layout)
+const availabilityOpen = ref(false)
+const bookingView = computed<BookingView>(() => {
+  if (preferences.layout === 'calendar') return 'calendar'
+  return availabilityOpen.value ? 'availability' : preferences.grouping
+})
 const selectedPeriod = computed(() => bookingView.value === 'calendar' ? null : filters.value.period)
 function periodPresets() {
   const today = todayKey()
@@ -640,7 +644,20 @@ async function saveStay() {
     <PageHeader v-if="bookingView !== 'calendar'" :title="t('calendar.title')">
       <template #actions>
         <div class="space-y-1 text-end">
-          <UButton icon="i-lucide-plus" :disabled="!canCreateStays" @click="openCreate()">{{ t('calendar.newBooking') }}</UButton>
+          <div class="grid grid-cols-2 gap-2 sm:flex">
+            <UButton
+              class="min-h-11 justify-center whitespace-normal text-center max-sm:px-2 max-sm:text-xs"
+              :variant="availabilityOpen ? 'soft' : 'outline'"
+              :aria-pressed="availabilityOpen"
+              @click="availabilityOpen = !availabilityOpen"
+            >
+              {{ t('availability.title') }}
+            </UButton>
+            <UButton class="min-h-11 justify-center whitespace-normal text-center max-sm:px-2 max-sm:text-xs" icon="i-lucide-plus" :disabled="!canCreateStays" @click="openCreate()">
+              <span class="hidden sm:inline">{{ t('calendar.newBooking') }}</span>
+              <span class="sm:hidden">{{ t('bookingWorkspace.newBooking') }}</span>
+            </UButton>
+          </div>
           <p v-if="!canCreateStays" class="text-xs text-[var(--color-muted)]">{{ t('calendar.noOwnedApartments') }}</p>
         </div>
       </template>
@@ -650,12 +667,11 @@ async function saveStay() {
 
     <div class="bookings-toolbar" :class="{ 'bookings-toolbar--list surface': bookingView !== 'calendar' }">
       <div class="bookings-toolbar__views" role="group" :aria-label="t('bookingWorkspace.view')">
-        <UButton :variant="preferences.layout === 'list' ? 'solid' : 'ghost'" color="primary" :aria-pressed="preferences.layout === 'list'" @click="preferences.layout = 'list'"><span class="bookings-toolbar__label">{{ t('bookingWorkspace.list') }}</span></UButton>
-        <UButton :variant="preferences.layout === 'calendar' ? 'solid' : 'ghost'" color="primary" :aria-label="t('calendar.calendar')" :aria-pressed="preferences.layout === 'calendar'" @click="preferences.layout = 'calendar'">
+        <UButton :variant="preferences.layout === 'list' ? 'solid' : 'ghost'" color="primary" :aria-pressed="preferences.layout === 'list'" @click="availabilityOpen = false; preferences.layout = 'list'"><span class="bookings-toolbar__label">{{ t('bookingWorkspace.list') }}</span></UButton>
+        <UButton :variant="preferences.layout === 'calendar' ? 'solid' : 'ghost'" color="primary" :aria-label="t('calendar.calendar')" :aria-pressed="preferences.layout === 'calendar'" @click="availabilityOpen = false; preferences.layout = 'calendar'">
           <span class="bookings-toolbar__label bookings-toolbar__calendar-label">{{ t('calendar.calendar') }}</span>
           <UIcon name="i-lucide-calendar-days" class="bookings-toolbar__calendar-icon size-4" aria-hidden="true" />
         </UButton>
-        <UButton :variant="preferences.layout === 'availability' ? 'solid' : 'ghost'" color="primary" :aria-pressed="preferences.layout === 'availability'" @click="preferences.layout = 'availability'">{{ t('availability.title') }}</UButton>
       </div>
       <template v-if="bookingView !== 'availability'">
       <USelect v-if="bookingView !== 'calendar'" v-model="preferences.grouping" :items="groupingOptions" :aria-label="t('bookingWorkspace.grouping')" :ui="{ item: 'min-h-11 cursor-pointer', itemLabel: 'text-left' }" class="bookings-toolbar__grouping" />
@@ -1045,12 +1061,6 @@ async function saveStay() {
 </template>
 
 <style scoped>
-.bookings-toolbar { flex-wrap: wrap; }
-.bookings-toolbar__views > button { min-height: 44px; }
-@media (max-width: 767px) {
-  .bookings-toolbar .bookings-toolbar__views { flex: 1 0 100%; }
-  .bookings-toolbar__views > button { font-size: 12px; padding-inline: 5px; }
-}
 .calendar-controls__scope :deep(.property-scope-filter__apartment-field) {
   grid-column: 1 / -1;
 }

@@ -35,16 +35,16 @@ export function bookingsForApartment<T extends { apartmentId: string; checkInOn:
   return stays.filter(stay => stay.apartmentId === apartmentId).sort((left, right) => left.checkInOn.localeCompare(right.checkInOn) || left.checkOutOn.localeCompare(right.checkOutOn))
 }
 
-export type BookingLayout = 'list' | 'calendar' | 'availability'
+export type BookingLayout = 'list' | 'calendar'
 export type ListGrouping = 'dates' | 'apartments' | 'hotels'
 export type CalendarLayout = 'timeline' | 'grid'
 export type BookingPreferences = { layout: BookingLayout; grouping: ListGrouping; calendarLayout: CalendarLayout; period: CalendarPeriod }
 export function restoreBookingPreferences(saved: unknown, oldView: string | null, oldPeriod: string | null, legacyView: string | null): BookingPreferences {
   const defaults: BookingPreferences = { layout: 'calendar', grouping: 'dates', calendarLayout: 'timeline', period: 'month' }
   if (saved && typeof saved === 'object') {
-    const value = saved as Partial<BookingPreferences>
+    const value = saved as Partial<Omit<BookingPreferences, 'layout'>> & { layout?: BookingLayout | 'availability' }
     return {
-      layout: value.layout === 'list' || value.layout === 'availability' ? value.layout : 'calendar',
+      layout: value.layout === 'list' || value.layout === 'availability' ? 'list' : 'calendar',
       grouping: value.grouping === 'apartments' || value.grouping === 'hotels' ? value.grouping : 'dates',
       calendarLayout: value.calendarLayout === 'grid' ? 'grid' : 'timeline',
       period: value.period === 'week' || value.period === 'day' ? value.period : 'month'

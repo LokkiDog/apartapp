@@ -56,6 +56,10 @@ describe('apartment availability', () => {
       apartmentId: 'a', checkInOn: query.from, checkOutOn: '2027-03-26', adultCount: 2, childCount: 1
     })
     expect(bookingForWindow(sorted[0]!, query).checkOutOn).toBe('2027-03-27')
-    expect(restoreBookingPreferences({ layout: 'availability' }, null, null, null).layout).toBe('availability')
+  })
+
+  it('opens the list for a saved standalone availability tab and retains its grouping', () => {
+    expect(restoreBookingPreferences({ layout: 'availability', grouping: 'hotels' }, null, null, null))
+      .toMatchObject({ layout: 'list', grouping: 'hotels' })
   })
 })

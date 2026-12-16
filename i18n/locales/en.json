@@ -1514,7 +1514,7 @@
       "fixed": "Fixed"
     },
     "items": {
-      "availabilitySearch": "{highlight} in Bookings lets you filter by dates, nights, guests, amenities, hotels, apartment types and individual apartments. Only my apartments is on by default.",
+      "availabilitySearch": "{highlight} opens from the Free dates button next to New booking in the booking list. Filter by dates, nights, guests, amenities, hotels, apartment types and individual apartments. Only my apartments is on by default.",
       "availabilityOffer": "{highlight} can include several selected options. If your dates are taken, try shifting arrival by up to 3, 7 or 14 days. Select an available period to start a booking with dates and guest counts filled in.",
       "bookingDashboard": "{highlight} is now available to administrators in home settings. It shows arrivals, departures and occupied apartments for the next seven days.",
       "bookingPeriodFilter": "{highlight} in the booking list accepts any date range or the full current month, quarter, or year. It includes past and upcoming bookings with at least one night in the range.",
