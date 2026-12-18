@@ -14,9 +14,24 @@ describe('problem registry contracts', () => {
     expect(problemResolveSchema.parse({}).resolutionComment).toBe('')
     expect(problemExpenseSchema.parse({ occurredOn: '2026-09-07', amountEur: '12.345', description: 'Part' }).amountEur).toBe(12.35)
     expect(problemExpenseSchema.safeParse({ occurredOn: '2026-09-07', amountEur: 0, description: 'Part' }).success).toBe(false)
+    expect(problemTaskInputSchema.parse({ assigneeId: apartmentId, title: 'Repair', assigneePayoutEur: 12.345 }).assigneePayoutEur).toBe(12.35)
     expect(problemTaskInputSchema.parse({ assigneeId: apartmentId, title: 'Repair' }).ownerCostEur).toBe(0)
     expect(problemTaskInputSchema.safeParse({ assigneeId: apartmentId, title: 'Repair', ownerCostEur: -1 }).success).toBe(false)
     expect(problemListQuerySchema.parse({}).status).toBe('open')
+  })
+
+  it('requires positive rounded cash amounts but allows tasks without a due date', () => {
+    const problem = { apartmentId, description: 'Оплата' }
+    expect(problemInputSchema.parse(problem).category).toBe('general')
+    for (const expectedAmountEur of [null, undefined, -1, 0, 0.004]) {
+      expect(problemInputSchema.safeParse({ ...problem, category: 'cash', expectedAmountEur }).success).toBe(false)
+    }
+    expect(problemUpdateSchema.parse({ ...problem, category: 'cash', expectedAmountEur: 12.345 }).expectedAmountEur).toBe(12.35)
+    const task = { title: 'Оплата', assigneeId: apartmentId, category: 'cash', expectedAmountEur: 25 }
+    expect(problemTaskInputSchema.safeParse(task).success).toBe(true)
+    expect(problemTaskInputSchema.parse({ ...task, dueOn: null }).dueOn).toBeNull()
+    expect(problemTaskInputSchema.parse({ ...task, dueOn: '2026-12-20' })).toMatchObject({ reportIncluded: true, expectedAmountEur: 25 })
+    expect(problemTaskInputSchema.parse({ ...task, category: 'general' })).not.toHaveProperty('expectedAmountEur')
   })
 
   it('keeps unresolved problem report rows out of totals until an administrator includes them', () => {

@@ -1,5 +1,7 @@
 import type { ChecklistItem } from '@contracts/crm'
 
+export { default as TaskCostFields } from './ui/TaskCostFields.vue'
+
 export type Task = {
   id: string
   apartmentId: string
@@ -12,6 +14,7 @@ export type Task = {
   status: string
   dueOn: string | null
   ownerCostEur: number
+  assigneePayoutEur: number
   checklist: ChecklistItem[]
   comment: string
   hasProblem: boolean

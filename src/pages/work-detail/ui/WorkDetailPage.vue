@@ -339,10 +339,11 @@ function requestComplete() {
           <UButton v-else-if="canStartCleaning" class="hidden sm:inline-flex" icon="i-lucide-play" :loading="startPending" @click="startAssignedCleaning">{{ t('work.startCleaning') }}</UButton>
         </template>
       </PageHeader>
-      <section class="work-detail-summary surface grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:p-6" :class="props.kind === 'cleaning' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'">
+      <section class="work-detail-summary surface grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:p-6" :class="props.kind === 'cleaning' ? 'sm:grid-cols-2' : 'sm:grid-cols-4'">
         <div><p class="detail-label">{{ t('work.date') }}</p><p class="font-semibold">{{ 'scheduledOn' in work ? formatDate(work.scheduledOn) : task?.dueOn ? formatDate(task.dueOn) : t('work.noDeadline') }}</p></div>
         <div><p class="detail-label">{{ t('work.assignee') }}</p><p class="font-semibold">{{ props.kind === 'cleaning' ? cleanerNames() : task?.assignee?.name ?? t('work.notAssigned') }}</p></div>
         <div v-if="props.kind === 'task'"><p class="detail-label">{{ t('work.apartment') }}</p><p class="font-semibold">{{ work.apartment.name }}</p></div>
+        <div v-if="task"><p class="detail-label">{{ t('work.payout') }}</p><p class="font-semibold tabular-nums">{{ formatMoney(task.assigneePayoutEur) }}</p></div>
         <div v-if="props.kind === 'task' && isAdministrator && task?.problemId" class="col-span-full">
           <p class="detail-label">{{ t('problems.linkedProblem') }}</p>
           <UButton :to="`/problems?problemId=${encodeURIComponent(task.problemId)}`" color="neutral" variant="soft" class="mt-1 min-h-11 active:scale-[0.96] transition-transform">{{ t('taskProblem.open') }}</UButton>

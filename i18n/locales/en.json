@@ -1037,6 +1037,18 @@
     "cancel": "Cancel"
   },
   "problems": {
+    "linkedTask": "Linked task",
+    "completeTask": "Complete task",
+    "cancelTask": "Cancel task",
+    "deleteTask": "Delete task",
+    "finishChecklist": "Complete the checklist in the task first",
+    "collectFirst": "Record cash collection in the task first",
+    "openTask": "Open task",
+    "receiveAndClose": "Confirm receipt and close",
+    "type": "Type",
+    "general": "General",
+    "amountRequired": "Enter an amount greater than zero",
+    "receiveFirst": "Confirm receipt of the cash first",
     "title": "Issues",
     "add": "Add issue",
     "new": "New issue",
@@ -1499,6 +1511,7 @@
     "description": "{brand} updates, organized by version.",
     "version": "Version {version}",
     "titles": {
+      "taskCostsAndProblems": "Task payouts and issue management",
       "bookingAvailability": "Apartment availability and booking dashboard",
       "bookingPeriodsAndAppearance": "Booking periods and CRM appearance",
       "checklistsCleaningPhotosAndBookingMoves": "Checklists, apartment photos in cleanings, and booking moves",
@@ -1514,6 +1527,10 @@
       "fixed": "Fixed"
     },
     "items": {
+      "taskCosts": "{highlight} now let administrators enter the owner charge and assignee payout separately.",
+      "problemCash": "{highlight} let you specify the expected amount when you select Cash as the issue type.",
+      "linkedTaskActions": "{highlight} can be opened, completed, cancelled or deleted directly from the issue.",
+      "taskRowFeedback": "{highlight} are highlighted on hover, press and keyboard focus.",
       "availabilitySearch": "{highlight} opens from the Free dates button next to New booking in the booking list. Filter by dates, nights, guests, amenities, hotels, apartment types and individual apartments. Only my apartments is on by default.",
       "availabilityOffer": "{highlight} can include several selected options. If your dates are taken, try shifting arrival by up to 3, 7 or 14 days. Select an available period to start a booking with dates and guest counts filled in.",
       "bookingDashboard": "{highlight} is now available to administrators in home settings. It shows arrivals, departures and occupied apartments for the next seven days.",
@@ -1577,6 +1594,10 @@
       "apartmentLinenSetting": "{highlight}. The automatic linen collection setting persists when you reopen the apartment."
     },
     "highlights": {
+      "taskCosts": "Task costs",
+      "problemCash": "Cash issues",
+      "linkedTaskActions": "Linked tasks",
+      "taskRowFeedback": "Task rows",
       "availabilitySearch": "Availability search",
       "availabilityOffer": "Guest offers",
       "bookingDashboard": "Booking dashboard",

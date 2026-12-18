@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apartmentInputSchema, apartmentTypeInputSchema, apartmentUpdateSchema, buildCleaningChecklist, cashTaskCollectSchema, cashTaskCorrectionSchema, cashTaskReceiveSchema, cashTaskInputSchema, cleaningAssignmentInputSchema, cleaningInputSchema, cleaningRouteUpdateSchema, cleaningTariffOverrideSchema, cleaningUpdateSchema, completionInputSchema, consumableInputSchema, hotelInputSchema, hotelReverseGeocodeQuerySchema, isApartmentOwnerEligible, specialServiceInputSchema, stayInputSchema, stayListQuerySchema, taskCompletionInputSchema, taskInputSchema, taskWorkProgressInputSchema, workProgressInputSchema } from '../shared/contracts/crm'
+import { apartmentInputSchema, apartmentTypeInputSchema, apartmentUpdateSchema, buildCleaningChecklist, cashTaskCollectSchema, cashTaskCorrectionSchema, cashTaskReceiveSchema, cashTaskInputSchema, cleaningAssignmentInputSchema, cleaningInputSchema, cleaningRouteUpdateSchema, cleaningTariffOverrideSchema, cleaningUpdateSchema, completionInputSchema, consumableInputSchema, hotelInputSchema, hotelReverseGeocodeQuerySchema, isApartmentOwnerEligible, specialServiceInputSchema, stayInputSchema, stayListQuerySchema, taskCompletionInputSchema, taskInputSchema, taskUpdateSchema, taskWorkProgressInputSchema, workProgressInputSchema } from '../shared/contracts/crm'
 import { formatEuroInput, parseEuroInput } from '../src/shared/lib/money'
 import { apartmentCalendarColor } from '../src/shared/lib/calendar'
 import { calculateFifoUsage } from '../server/modules/inventory/fifo'
@@ -87,11 +87,13 @@ describe('CRM contracts', () => {
     expect(specialServiceInputSchema.safeParse({ name: 'Поздний выезд', priceEur: 20, managerSharePercent: 101 }).success).toBe(false)
   })
 
-  it('requires complete cash-task data and nonnegative collection amounts', () => {
+  it('allows cash tasks without a due date and requires an assignee and nonnegative amounts', () => {
     const base = { apartmentId: '00000000-0000-4000-8000-000000000001', assigneeId: '00000000-0000-4000-8000-000000000002', title: 'Получить наличные', category: 'cash' as const, dueOn: '2026-01-03', expectedAmountEur: 25, reportIncluded: true }
     expect(cashTaskInputSchema.safeParse(base).success).toBe(true)
     expect(cashTaskInputSchema.safeParse({ ...base, assigneeId: undefined }).success).toBe(false)
-    expect(cashTaskInputSchema.safeParse({ ...base, dueOn: undefined }).success).toBe(false)
+    expect(cashTaskInputSchema.safeParse({ ...base, dueOn: undefined }).success).toBe(true)
+    expect(cashTaskInputSchema.parse({ ...base, dueOn: null }).dueOn).toBeNull()
+    expect(cashTaskInputSchema.safeParse({ ...base, dueOn: '2026-02-30' }).success).toBe(false)
     expect(cashTaskCollectSchema.safeParse({ amountEur: 24.5 }).success).toBe(true)
     expect(cashTaskReceiveSchema.safeParse({ amountEur: -1 }).success).toBe(false)
     expect(cashTaskCorrectionSchema.safeParse({}).success).toBe(false)
@@ -253,6 +255,16 @@ describe('CRM contracts', () => {
     expect(cleaningAssignmentInputSchema.safeParse({ cleanerIds: ['00000000-0000-4000-8000-000000000001'], scheduledOn: '2026-01-10' }).success).toBe(true)
     expect(cleaningAssignmentInputSchema.safeParse({ cleanerIds: ['00000000-0000-4000-8000-000000000001'], scheduledOn: '2026-01-10T12:00:00Z' }).success).toBe(false)
     expect(taskInputSchema.safeParse({ apartmentId: '00000000-0000-4000-8000-000000000001', title: 'Проверить замок', dueOn: '2026-01-10' }).success).toBe(true)
+  })
+
+  it('keeps the agreed payout independent from the owner charge and executor progress', () => {
+    const input = { apartmentId: '00000000-0000-4000-8000-000000000001', title: 'Repair', ownerCostEur: 35 }
+    expect(taskInputSchema.parse(input).assigneePayoutEur).toBe(0)
+    expect(taskInputSchema.parse({ ...input, assigneePayoutEur: 21.555 })).toMatchObject({ ownerCostEur: 35, assigneePayoutEur: 21.56 })
+    expect(taskUpdateSchema.parse({ title: 'New' })).not.toHaveProperty('assigneePayoutEur')
+    expect(taskUpdateSchema.parse({ assigneePayoutEur: 15 })).not.toHaveProperty('ownerCostEur')
+    expect(taskUpdateSchema.safeParse({ assigneePayoutEur: -1 }).success).toBe(false)
+    expect(taskWorkProgressInputSchema.parse({ checklist: [], assigneePayoutEur: 200 })).not.toHaveProperty('assigneePayoutEur')
   })
 
   it('accepts optional task costs from an executor and rounds them to cents', () => {

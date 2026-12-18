@@ -1,3 +1,4 @@
+import type { Connection } from '../auth/email-reservation'
 import { and, eq } from 'drizzle-orm'
 import { cashTaskCollectSchema, cashTaskCorrectionSchema, cashTaskReceiveSchema } from '@contracts/crm'
 import { requireRole, type Actor } from '../../infrastructure/auth/actor'
@@ -80,7 +81,7 @@ export async function collectCashTask(actor: Actor, taskId: string, input: unkno
   return cashTaskForActor(actor, taskId)
 }
 
-export async function receiveCashTask(actor: Actor, taskId: string, input: unknown) {
+export async function receiveCashTask(actor: Actor, taskId: string, input: unknown, onReceive?: (tx: Connection) => Promise<void>) {
   requireRole(actor, 'administrator')
   const data = cashTaskReceiveSchema.parse(input)
   const task = await cashTaskForActor(actor, taskId)
@@ -89,8 +90,11 @@ export async function receiveCashTask(actor: Actor, taskId: string, input: unkno
   const now = new Date()
   const occurredOn = cash.reportOccurredOn ?? now.toISOString().slice(0, 10)
   await db.transaction(async tx => {
-    await tx.update(tasks).set({ status: 'completed', completedAt: now, updatedAt: now }).where(eq(tasks.id, taskId))
-    await tx.update(cashTaskDetails).set({ receivedAmountEur: data.amountEur, receivedById: actor.id, receivedAt: now, reportOccurredOn: occurredOn, updatedAt: now }).where(eq(cashTaskDetails.taskId, taskId))
+    const [completed] = await tx.update(tasks).set({ status: 'completed', completedAt: now, updatedAt: now })
+      .where(and(eq(tasks.organizationId, actor.organizationId), eq(tasks.id, taskId), eq(tasks.status, 'resolved'))).returning({ id: tasks.id })
+    if (!completed) throw createError({ statusCode: 409, statusMessage: 'Статус задачи изменился' })
+    await onReceive?.(tx)
+    await tx.update(cashTaskDetails).set({ receivedAmountEur: data.amountEur, receivedById: actor.id, receivedAt: now, reportOccurredOn: occurredOn, updatedAt: now }).where(and(eq(cashTaskDetails.organizationId, actor.organizationId), eq(cashTaskDetails.taskId, taskId)))
     await createFinancialEntry({ organizationId: actor.organizationId, apartmentId: task.apartmentId, type: 'cash_receipt', visibility: cash.reportIncluded ? 'manager' : 'administrator', amountEur: -Math.abs(data.amountEur), occurredOn, description: 'Наличные', sourceType: 'cash_task', sourceId: taskId, createdById: actor.id }, tx as unknown as typeof db)
   })
   await syncCashReceiptReport({ organizationId: actor.organizationId, apartmentId: task.apartmentId, taskId, occurredOn, amountEur: data.amountEur, included: cash.reportIncluded })

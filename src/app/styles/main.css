@@ -2871,17 +2871,27 @@ html[dir="rtl"] .desktop-sidebar__toggle--collapsed :is(svg, .iconify) {
   margin-inline: 0;
   min-height: 2.75rem;
   padding: 0.375rem;
-  transition-property: background-color;
-  transition-duration: 160ms;
-  transition-timing-function: ease;
+  position: relative;
+  cursor: pointer;
+  box-shadow: inset 3px 0 0 var(--task-stripe, transparent);
+  transition: box-shadow 160ms ease;
 }
 .work-task-row--resolved {
+  --task-stripe: #d97706;
   background-color: color-mix(in srgb, #fef3c7 78%, transparent);
-  box-shadow: inset 3px 0 0 #d97706;
 }
-.work-task-row--resolved:hover,
-.work-task-row--resolved:focus-within {
-  background-color: color-mix(in srgb, #fef3c7 92%, transparent);
+.work-task-row:is(:hover, :focus-within) {
+  z-index: 1;
+  box-shadow:
+    inset 3px 0 0 var(--task-stripe, transparent),
+    0 2px 10px color-mix(in srgb, var(--color-ink) 14%, transparent),
+    0 0 0 1px var(--color-line);
+}
+.work-task-row:active {
+  box-shadow:
+    inset 3px 0 0 var(--task-stripe, transparent),
+    0 1px 3px color-mix(in srgb, var(--color-ink) 10%, transparent),
+    0 0 0 1px var(--color-line);
 }
 .work-task-row__content {
   grid-column: 1;

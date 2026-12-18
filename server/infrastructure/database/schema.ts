@@ -380,6 +380,8 @@ export const cleaningProblems = pgTable('cleaning_problems', {
   apartmentId: uuid('apartment_id').notNull().references(() => apartments.id),
   cleaningId: uuid('cleaning_id').references(() => cleanings.id, { onDelete: 'set null' }),
   sourceTaskId: uuid('source_task_id'),
+  category: taskCategoryEnum('category').notNull().default('general'),
+  expectedAmountEur: numeric('expected_amount_eur', { precision: 12, scale: 2, mode: 'number' }),
   description: text('description').notNull(),
   details: text('details').notNull().default(''),
   origin: text('origin').notNull().default('manual'),
@@ -391,6 +393,7 @@ export const cleaningProblems = pgTable('cleaning_problems', {
   deletionRequestedById: uuid('deletion_requested_by_id').references(() => users.id, { onDelete: 'set null' }),
   ...timestamps
 }, table => [
+  check('problem_cash_amount', sql`(${table.category} = 'general' AND ${table.expectedAmountEur} IS NULL) OR (${table.category} = 'cash' AND ${table.expectedAmountEur} IS NOT NULL AND ${table.expectedAmountEur} > 0)`),
   index('cleaning_problem_cleaning_idx').on(table.cleaningId),
   uniqueIndex('cleaning_problem_source_task_unique').on(table.sourceTaskId),
   uniqueIndex('cleaning_problem_guest_count_change_unique').on(table.cleaningId).where(sql`${table.origin} = 'guest_count_change'`),
@@ -427,6 +430,7 @@ export const tasks = pgTable('tasks', {
   status: taskStatusEnum('status').notNull().default('open'),
   dueOn: date('due_on'),
   ownerCostEur: numeric('owner_cost_eur', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0),
+  assigneePayoutEur: numeric('assignee_payout_eur', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0),
   checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
   comment: text('comment').notNull().default(''),
   hasProblem: boolean('has_problem').notNull().default(false),
@@ -436,6 +440,7 @@ export const tasks = pgTable('tasks', {
   ...timestamps
 }, table => [
   check('task_owner_cost_nonnegative', sql`${table.ownerCostEur} >= 0`),
+  check('task_assignee_payout_nonnegative', sql`${table.assigneePayoutEur} >= 0`),
   index('task_report_date_idx').on(table.organizationId, table.dueOn),
   index('task_operational_list_idx').on(table.organizationId, table.status, table.dueOn),
   index('task_assignee_operational_list_idx').on(table.organizationId, table.assigneeId, table.status, table.dueOn),

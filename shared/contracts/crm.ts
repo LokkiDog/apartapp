@@ -373,13 +373,13 @@ export const taskInputSchema = z.object({
   priority: taskPrioritySchema.default('normal'),
   dueOn: z.iso.date().nullable().optional(),
   ownerCostEur: moneyEurSchema.default(0),
+  assigneePayoutEur: moneyEurSchema.default(0),
   checklist: z.array(checklistProgressItemSchema).default([])
 })
 
 export const cashTaskInputSchema = taskInputSchema.extend({
   category: z.literal('cash'),
   assigneeId: z.uuid(),
-  dueOn: z.iso.date(),
   expectedAmountEur: moneyEurSchema,
   reportIncluded: z.boolean().default(true)
 })
@@ -394,6 +394,8 @@ export const cashTaskReceiveSchema = z.object({ amountEur: moneyEurSchema })
 export const cashTaskCorrectionSchema = z.object({ amountEur: moneyEurSchema.optional(), reportIncluded: z.boolean().optional() }).refine(value => value.amountEur !== undefined || value.reportIncluded !== undefined, 'Укажите изменения')
 
 export const taskUpdateSchema = taskInputSchema.partial().extend({
+  ownerCostEur: moneyEurSchema.optional(),
+  assigneePayoutEur: moneyEurSchema.optional(),
   checklist: z.array(checklistProgressItemSchema).optional(),
   expectedChecklist: z.array(checklistProgressItemSchema).optional(),
   status: taskStatusSchema.optional()

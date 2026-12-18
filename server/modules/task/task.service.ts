@@ -1,3 +1,5 @@
+import type { Connection } from '../auth/email-reservation'
+import { insertTask } from './insert-task'
 import { and, desc, eq, inArray, lt, notInArray, or } from 'drizzle-orm'
 import { taskCompletionInputSchema, taskCreateInputSchema, taskUpdateSchema, taskWorkProgressInputSchema, type WorkListQuery } from '@contracts/crm'
 import { requireRole, requireWorkSectionAccess, type Actor } from '../../infrastructure/auth/actor'
@@ -79,10 +81,7 @@ export async function createTask(actor: Actor, input: unknown) {
     const assignee = await db.query.users.findFirst({ where: and(eq(users.id, data.assigneeId), eq(users.organizationId, actor.organizationId), eq(users.status, 'active'), eq(users.isSuperuser, false)) })
     if (!assignee || !canBeWorkAssignee(assignee.roles)) throw createError({ statusCode: 400, statusMessage: 'Исполнитель должен быть активным исполнителем, специалистом или администратором' })
   }
-  const { expectedAmountEur, reportIncluded, ...taskData } = data.category === 'cash' ? data : { ...data, expectedAmountEur: undefined, reportIncluded: undefined }
-  const [task] = await db.insert(tasks).values({ ...taskData, organizationId: actor.organizationId, createdById: actor.id }).returning()
-  if (!task) throw createError({ statusCode: 500, statusMessage: 'Не удалось создать задачу' })
-  if (data.category === 'cash') await db.insert(cashTaskDetails).values({ taskId: task.id, organizationId: actor.organizationId, expectedAmountEur: expectedAmountEur!, reportIncluded: reportIncluded!, reportOccurredOn: null })
+  const task = await insertTask({ ...data, organizationId: actor.organizationId, createdById: actor.id })
   await publishTaskChange({ actor, taskId: task.id, assigneeIds: [task.assigneeId], reason: 'created' })
   if (data.assigneeId) await notifyUsers({ organizationId: actor.organizationId, userIds: [data.assigneeId], type: 'work_assigned', eventKey: 'task_assigned', title: 'Назначена задача', body: task.title, href: `/tasks/${task.id}` })
   return task
@@ -112,6 +111,29 @@ export async function completeTask(actor: Actor, taskId: string, input: unknown)
   return updated
 }
 
+export async function finalizeTask(
+  tx: Connection, actor: Actor, task: typeof tasks.$inferSelect,
+  data: Pick<typeof tasks.$inferSelect, 'checklist' | 'comment' | 'hasProblem' | 'problemDescription'> & { problemDetails?: string, ownerCostEur?: number }
+) {
+  requireRole(actor, 'administrator')
+  if (task.category !== 'general' || !['open', 'in_progress', 'resolved'].includes(task.status)) {
+    throw createError({ statusCode: 409, statusMessage: 'Задачу нельзя завершить' })
+  }
+  const completeChecklist = task.checklist.every(required => data.checklist.some(item => item.label === required.label && item.checked))
+  if (!completeChecklist || groupedChecklistChanged(data.checklist, task.checklist) || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
+  const taskId = task.id
+  const ownerCostEur = data.ownerCostEur ?? task.ownerCostEur
+  const now = new Date()
+  const [completed] = await tx.update(tasks).set({
+    status: 'completed', checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem,
+    problemDescription: data.problemDescription, problemDetails: data.problemDetails, ownerCostEur,
+    completedAt: now, updatedAt: now
+  }).where(and(eq(tasks.organizationId, actor.organizationId), eq(tasks.id, taskId), eq(tasks.status, task.status))).returning()
+  if (!completed) throw createError({ statusCode: 409, statusMessage: 'Статус задачи изменился' })
+  if (ownerCostEur > 0) await createFinancialEntry({ organizationId: actor.organizationId, apartmentId: task.apartmentId, type: 'task_charge', visibility: 'manager', amountEur: ownerCostEur, occurredOn: new Date().toISOString().slice(0, 10), description: task.title, sourceType: 'task', sourceId: taskId, problemId: task.problemId ?? null, createdById: actor.id }, tx as unknown as typeof db)
+  return completed
+}
+
 export async function closeTask(actor: Actor, taskId: string, input: unknown) {
   requireRole(actor, 'administrator')
   const data = taskCompletionInputSchema.parse(input)
@@ -119,14 +141,7 @@ export async function closeTask(actor: Actor, taskId: string, input: unknown) {
   if (!task) throw createError({ statusCode: 404, statusMessage: 'Задача не найдена' })
   if (task.category === 'cash') throw createError({ statusCode: 409, statusMessage: 'Для наличных используйте действие «Наличные получены»' })
   if (task.status !== 'resolved') throw createError({ statusCode: 409, statusMessage: 'Закрыть можно только решенную задачу' })
-  const completeChecklist = task.checklist.every(required => data.checklist.some(item => item.label === required.label && item.checked))
-  if (!completeChecklist || groupedChecklistChanged(data.checklist, task.checklist) || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
-  const ownerCostEur = data.ownerCostEur ?? task.ownerCostEur
-  const updated = await db.transaction(async tx => {
-    const [completed] = await tx.update(tasks).set({ status: 'completed', checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), ownerCostEur, completedAt: new Date(), updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning()
-    if (ownerCostEur > 0) await createFinancialEntry({ organizationId: actor.organizationId, apartmentId: task.apartmentId, type: 'task_charge', visibility: 'manager', amountEur: ownerCostEur, occurredOn: new Date().toISOString().slice(0, 10), description: task.title, sourceType: 'task', sourceId: taskId, problemId: task.problemId ?? null, createdById: actor.id }, tx as unknown as typeof db)
-    return completed
-  })
+  const updated = await db.transaction(tx => finalizeTask(tx, actor, task, data))
   await syncTaskProblem(actor, task, data)
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'task.closed', entityType: 'task', entityId: taskId })
   await publishTaskChange({ actor, taskId, assigneeIds: [updated?.assigneeId], reason: 'completed' })

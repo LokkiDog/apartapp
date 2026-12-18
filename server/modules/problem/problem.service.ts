@@ -1,3 +1,6 @@
+import { finalizeTask } from '../task/task.service'
+import { receiveCashTask } from '../task/cash-task.service'
+import { insertTask } from '../task/insert-task'
 import { and, asc, count, desc, eq, inArray, isNull, isNotNull } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import { problemExpenseSchema, problemInputSchema, problemListQuerySchema, problemResolveWithTaskSchema, problemTaskInputSchema, problemUpdateSchema } from '@contracts/problem'
@@ -30,7 +33,7 @@ async function serializeProblems(actor: Actor, rows: Awaited<ReturnType<typeof d
   const [attachmentRows, expenseRows, solutionRows] = await Promise.all([
     ids.length ? db.select({ id: attachments.id, entityId: attachments.entityId, fileName: attachments.fileName, mimeType: attachments.mimeType }).from(attachments).where(and(eq(attachments.organizationId, actor.organizationId), eq(attachments.entityType, 'cleaning_problem'), inArray(attachments.entityId, ids))).orderBy(asc(attachments.createdAt)) : Promise.resolve([]),
     ids.length ? db.select({ id: financialEntries.id, problemId: financialEntries.problemId, occurredOn: financialEntries.occurredOn, amountEur: financialEntries.amountEur, description: financialEntries.description, createdAt: financialEntries.createdAt }).from(financialEntries).where(and(eq(financialEntries.organizationId, actor.organizationId), inArray(financialEntries.problemId, ids))).orderBy(desc(financialEntries.occurredOn), desc(financialEntries.createdAt)) : Promise.resolve([]),
-    ids.length ? db.query.tasks.findMany({ where: and(eq(tasks.organizationId, actor.organizationId), inArray(tasks.problemId, ids)), with: { assignee: { columns: { id: true, name: true } } }, orderBy: [desc(tasks.completedAt), desc(tasks.createdAt)] }) : Promise.resolve([])
+    ids.length ? db.query.tasks.findMany({ where: and(eq(tasks.organizationId, actor.organizationId), inArray(tasks.problemId, ids)), with: { cash: { columns: { collectedAmountEur: true } }, assignee: { columns: { id: true, name: true } } }, orderBy: [desc(tasks.completedAt), desc(tasks.createdAt)] }) : Promise.resolve([])
   ])
   return rows.map(problem => ({
     ...problem,
@@ -46,6 +49,7 @@ export async function listProblems(actor: Actor, input: unknown) {
   requireRole(actor, 'administrator')
   const query = problemListQuerySchema.parse(input)
   const conditions = [eq(cleaningProblems.organizationId, actor.organizationId)]
+  if (query.category) conditions.push(eq(cleaningProblems.category, query.category))
   if (query.apartmentId) conditions.push(eq(cleaningProblems.apartmentId, query.apartmentId))
   if (query.status === 'open') conditions.push(isNull(cleaningProblems.resolvedAt))
   if (query.status === 'resolved') conditions.push(isNotNull(cleaningProblems.resolvedAt))
@@ -77,12 +81,11 @@ export async function createProblemTask(actor: Actor, problemId: string, input: 
   const data = problemTaskInputSchema.parse(input)
   const problem = await requireProblem(actor, problemId)
   if (problem.resolvedAt) throw createError({ statusCode: 409, statusMessage: 'Сначала переоткройте проблему' })
-  const active = await db.query.tasks.findFirst({ where: and(eq(tasks.problemId, problemId), inArray(tasks.status, ['open', 'in_progress', 'resolved'])) })
+  const active = await db.query.tasks.findFirst({ where: and(eq(tasks.organizationId, actor.organizationId), eq(tasks.problemId, problemId), inArray(tasks.status, ['open', 'in_progress', 'resolved'])) })
   if (active) throw createError({ statusCode: 409, statusMessage: 'Для проблемы уже назначена активная задача' })
   const assignee = await db.query.users.findFirst({ where: and(eq(users.id, data.assigneeId), eq(users.organizationId, actor.organizationId), eq(users.status, 'active')) })
   if (!assignee || !canBeWorkAssignee(assignee.roles)) throw createError({ statusCode: 400, statusMessage: 'Исполнитель должен быть активным исполнителем, специалистом или администратором' })
-  const [task] = await db.insert(tasks).values({ ...data, organizationId: actor.organizationId, apartmentId: problem.apartmentId, problemId, createdById: actor.id }).returning()
-  if (!task) throw createError({ statusCode: 500, statusMessage: 'Не удалось создать задачу' })
+  const task = await insertTask({ ...data, organizationId: actor.organizationId, apartmentId: problem.apartmentId, problemId, createdById: actor.id })
   await publishTaskChange({ actor, taskId: task.id, assigneeIds: [task.assigneeId], reason: 'created' })
   await notifyUsers({ organizationId: actor.organizationId, userIds: [data.assigneeId], type: 'work_assigned', eventKey: 'task_assigned', title: 'Назначена задача', body: task.title, href: `/tasks/${task.id}` })
   return getProblem(actor, problemId)
@@ -93,7 +96,7 @@ export async function createProblem(actor: Actor, input: unknown) {
   const data = problemInputSchema.parse(input)
   const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, data.apartmentId), eq(apartments.organizationId, actor.organizationId)) })
   if (!apartment) throw createError({ statusCode: 404, statusMessage: 'Апартамент не найден' })
-  const [created] = await db.insert(cleaningProblems).values({ organizationId: actor.organizationId, apartmentId: data.apartmentId, description: data.description, details: data.details, createdById: actor.id }).returning({ id: cleaningProblems.id })
+  const [created] = await db.insert(cleaningProblems).values({ organizationId: actor.organizationId, ...data, createdById: actor.id }).returning({ id: cleaningProblems.id })
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'problem.created', entityType: 'cleaning_problem', entityId: created!.id })
   return getProblem(actor, created!.id)
 }
@@ -103,7 +106,13 @@ export async function updateProblem(actor: Actor, problemId: string, input: unkn
   const data = problemUpdateSchema.parse(input)
   const problem = await requireProblem(actor, problemId)
   if (problem.resolvedAt) throw createError({ statusCode: 409, statusMessage: 'Сначала переоткройте проблему' })
-  await db.update(cleaningProblems).set({ description: data.description, ...(data.details === undefined ? {} : { details: data.details }), updatedAt: new Date() }).where(eq(cleaningProblems.id, problemId))
+  await db.update(cleaningProblems).set({
+    description: data.description,
+    details: data.details,
+    category: data.category,
+    expectedAmountEur: data.category === 'general' ? null : data.category === 'cash' ? data.expectedAmountEur : undefined,
+    updatedAt: new Date()
+  }).where(and(eq(cleaningProblems.organizationId, actor.organizationId), eq(cleaningProblems.id, problemId)))
   if (problem.cleaningId) await refreshCleaningProblemSummary(actor.organizationId, problem.cleaningId)
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'problem.updated', entityType: 'cleaning_problem', entityId: problemId })
   return getProblem(actor, problemId)
@@ -114,17 +123,50 @@ export async function resolveProblem(actor: Actor, problemId: string, input: unk
   const data = problemResolveWithTaskSchema.parse(input)
   const problem = await requireProblem(actor, problemId)
   if (problem.resolvedAt) return getProblem(actor, problemId)
-  const active = await db.query.tasks.findFirst({ where: and(eq(tasks.problemId, problemId), inArray(tasks.status, ['open', 'in_progress', 'resolved'])) })
-  if (active && !data.taskDisposition) throw createError({ statusCode: 409, statusMessage: 'Выберите, отменить или удалить связанную задачу' })
+  const active = await db.query.tasks.findFirst({ where: and(eq(tasks.organizationId, actor.organizationId), eq(tasks.problemId, problemId), inArray(tasks.status, ['open', 'in_progress', 'resolved'])) })
+  if (data.taskId && data.taskId !== active?.id) throw createError({ statusCode: 409, statusMessage: 'Связанная задача изменилась. Откройте проблему заново' })
+  if (active && !data.taskDisposition) throw createError({ statusCode: 409, statusMessage: 'Выберите действие для связанной задачи' })
+  const markResolved = async (tx: Pick<typeof db, 'update'>) => {
+    const [resolved] = await tx.update(cleaningProblems).set({
+      resolvedAt: new Date(), resolvedById: actor.id, resolutionComment: data.resolutionComment, updatedAt: new Date()
+    }).where(and(eq(cleaningProblems.organizationId, actor.organizationId), eq(cleaningProblems.id, problemId), isNull(cleaningProblems.resolvedAt)))
+      .returning({ id: cleaningProblems.id })
+    if (!resolved) throw createError({ statusCode: 409, statusMessage: 'Проблема уже закрыта' })
+  }
+  if (active?.category === 'cash' && active.status === 'resolved' && data.taskDisposition !== 'complete') {
+    throw createError({ statusCode: 409, statusMessage: 'Сначала подтвердите получение наличных' })
+  }
+  if (data.taskDisposition === 'complete') {
+    if (!active) throw createError({ statusCode: 409, statusMessage: 'Нет активной задачи' })
+    if (active.category === 'cash') {
+      if (data.receivedAmountEur === undefined) throw createError({ statusCode: 400, statusMessage: 'Укажите полученную сумму' })
+      await receiveCashTask(actor, active.id, { amountEur: data.receivedAmountEur }, markResolved)
+    } else {
+      const completed = await db.transaction(async tx => {
+        const [current] = await tx.select().from(tasks).where(and(
+          eq(tasks.organizationId, actor.organizationId), eq(tasks.id, active.id), eq(tasks.problemId, problemId)
+        )).for('update')
+        if (!current) throw createError({ statusCode: 409, statusMessage: 'Связанная задача изменилась' })
+        const task = await finalizeTask(tx, actor, current, current)
+        await markResolved(tx)
+        return task
+      })
+      await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'task.closed', entityType: 'task', entityId: completed.id })
+      await publishTaskChange({ actor, taskId: completed.id, assigneeIds: [completed.assigneeId], reason: 'completed' })
+    }
+  }
   if (active?.id && data.taskDisposition === 'delete') {
     await deleteWorkRecord(actor.organizationId, 'task', active.id)
     await publishTaskChange({ actor, taskId: active.id, assigneeIds: [active.assigneeId], reason: 'deleted' })
   }
   if (active?.id && data.taskDisposition === 'cancel') {
-    await db.update(tasks).set({ status: 'canceled', updatedAt: new Date() }).where(eq(tasks.id, active.id))
+    const [canceled] = await db.update(tasks).set({ status: 'canceled', updatedAt: new Date() })
+      .where(and(eq(tasks.organizationId, actor.organizationId), eq(tasks.id, active.id), eq(tasks.status, active.status)))
+      .returning({ id: tasks.id })
+    if (!canceled) throw createError({ statusCode: 409, statusMessage: 'Статус задачи изменился' })
     await publishTaskChange({ actor, taskId: active.id, assigneeIds: [active.assigneeId], reason: 'updated' })
   }
-  await db.update(cleaningProblems).set({ resolvedAt: new Date(), resolvedById: actor.id, resolutionComment: data.resolutionComment, updatedAt: new Date() }).where(eq(cleaningProblems.id, problemId))
+  if (data.taskDisposition !== 'complete') await markResolved(db)
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'problem.resolved', entityType: 'cleaning_problem', entityId: problemId })
   return getProblem(actor, problemId)
 }
@@ -161,7 +203,10 @@ export async function reopenProblem(actor: Actor, problemId: string) {
 export async function deleteProblem(actor: Actor, problemId: string) {
   requireRole(actor, 'administrator')
   const problem = await requireProblem(actor, problemId)
-  const solutionTasks = await db.select({ id: tasks.id, assigneeId: tasks.assigneeId }).from(tasks).where(and(eq(tasks.organizationId, actor.organizationId), eq(tasks.problemId, problemId)))
+  const solutionTasks = await db.select({ id: tasks.id, assigneeId: tasks.assigneeId, category: tasks.category, status: tasks.status }).from(tasks).where(and(eq(tasks.organizationId, actor.organizationId), eq(tasks.problemId, problemId)))
+  if (solutionTasks.some(task => task.category === 'cash' && ['resolved', 'completed'].includes(task.status))) {
+    throw createError({ statusCode: 409, statusMessage: 'Нельзя удалить проблему после получения наличных' })
+  }
   for (const task of solutionTasks) {
     await deleteWorkRecord(actor.organizationId, 'task', task.id)
     await publishTaskChange({ actor, taskId: task.id, assigneeIds: [task.assigneeId], reason: 'deleted' })

@@ -22,12 +22,13 @@ let tasks: typeof import('../server/modules/task/task.service')
 let problems: typeof import('../server/modules/problem/problem.service')
 
 async function fixture() {
-  const [organization] = await db.insert(tables.organizations).values({ name: 'Checklist test' }).returning()
+  // This fixture also runs before migrations 0079 and 0080.
+  const [organization] = await connection<{ id: string }[]>`insert into organizations (name) values ('Checklist test') returning id`
   const organizationId = organization!.id
-  const [user] = await db.insert(tables.users).values({
-    organizationId, name: 'Administrator', email: `${crypto.randomUUID()}@example.test`,
-    passwordHash: 'unused', status: 'active', roles: ['administrator']
-  }).returning()
+  const [user] = await connection<{ id: string; email: string; name: string }[]>`
+    insert into users (organization_id, name, email, password_hash, status, roles)
+    values (${organizationId}, 'Administrator', ${crypto.randomUUID() + '@example.test'}, 'unused', 'active', '{administrator}')
+    returning id, email, name`
   const actor: Actor = { id: user!.id, organizationId, email: user!.email, name: user!.name, roles: ['administrator'], locale: 'ru' }
   const [hotel] = await db.insert(tables.hotels).values({ organizationId, name: 'Hotel', address: '', latitude: '0', longitude: '0' }).returning()
   return { actor, hotelId: hotel!.id }
@@ -160,6 +161,100 @@ describe.skipIf(!url)('checklist library in PostgreSQL', () => {
 
     await cleanings.updateCleaning(actor, customized.id, { ...input, checklistCustomized: false })
     await expect(stored(customized.id)).resolves.toMatchObject({ checklist: after, checklistCustomized: false })
+  })
+
+  it('closes a linked task with its problem once and preserves the payout and owner charge', async () => {
+    const { actor, hotelId } = await fixture()
+    const type = (await apartments.createApartmentType(actor, { name: 'Type', ...tariff }))!
+    const apartment = await apartments.createApartment(actor, apartmentInput(hotelId, type.id))
+    const problem = await problems.createProblem(actor, { apartmentId: apartment.id, description: 'Ремонт' })
+    const linked = await problems.createProblemTask(actor, problem.id, {
+      assigneeId: actor.id, title: 'Ремонт', ownerCostEur: 25, assigneePayoutEur: 12
+    })
+    const taskId = linked.activeSolutionTask!.id
+    const input = { taskId, taskDisposition: 'complete', resolutionComment: 'Готово' }
+    const result = await problems.resolveProblem(actor, problem.id, input)
+    expect(result).toMatchObject({
+      resolutionComment: 'Готово', activeSolutionTask: null, resolvedById: actor.id,
+      solutionTasks: [{ id: taskId, status: 'completed', completedAt: expect.any(Date), assigneePayoutEur: 12 }]
+    })
+    const retry = await problems.resolveProblem(actor, problem.id, input)
+    expect(retry.expenses).toMatchObject([{ amountEur: 25 }])
+  })
+
+  it('leaves a problem open until the linked checklist is complete', async () => {
+    const { actor, hotelId } = await fixture()
+    const type = (await apartments.createApartmentType(actor, { name: 'Type', ...tariff }))!
+    const apartment = await apartments.createApartment(actor, apartmentInput(hotelId, type.id))
+    const problem = await problems.createProblem(actor, { apartmentId: apartment.id, description: 'Проверка' })
+    const linked = await problems.createProblemTask(actor, problem.id, {
+      assigneeId: actor.id, title: 'Проверка', checklist: [{ label: 'Кран', checked: false }]
+    })
+    const taskId = linked.activeSolutionTask!.id
+    const input = { taskId, taskDisposition: 'complete' }
+    await expect(problems.resolveProblem(actor, problem.id, input)).rejects.toMatchObject({ statusCode: 400 })
+    expect(await problems.getProblem(actor, problem.id)).toMatchObject({ resolvedAt: null, activeSolutionTask: { status: 'open' } })
+    await tasks.completeTask(actor, taskId, { checklist: [{ label: 'Кран', checked: true }], comment: 'Проверено' })
+    expect(await problems.resolveProblem(actor, problem.id, input)).toMatchObject({
+      solutionTasks: [{ status: 'completed', comment: 'Проверено' }]
+    })
+  })
+
+  it('resolves a problem after a separate cash receipt and correction without booking a second receipt', async () => {
+    const { actor, hotelId } = await fixture()
+    const type = (await apartments.createApartmentType(actor, { name: 'Type', ...tariff }))!
+    const apartment = await apartments.createApartment(actor, apartmentInput(hotelId, type.id))
+    const problem = await problems.createProblem(actor, {
+      apartmentId: apartment.id, description: 'Оплата', category: 'cash', expectedAmountEur: 50
+    })
+    const linked = await problems.createProblemTask(actor, problem.id, {
+      assigneeId: actor.id, title: 'Оплата', category: 'cash', expectedAmountEur: 50, dueOn: null
+    })
+    const taskId = linked.activeSolutionTask!.id
+    expect(linked.activeSolutionTask?.dueOn).toBeNull()
+    const cash = await import('../server/modules/task/cash-task.service')
+    await cash.collectCashTask(actor, taskId, { amountEur: 50 })
+    await cash.receiveCashTask(actor, taskId, { amountEur: 50 })
+    await cash.correctCashTask(actor, taskId, { amountEur: 49 })
+    await expect(problems.resolveProblem(actor, problem.id, { taskId, taskDisposition: 'complete' })).rejects.toMatchObject({ statusCode: 409 })
+    const current = await problems.getProblem(actor, problem.id)
+    expect(current.activeSolutionTask).toBeNull()
+    const closed = await problems.resolveProblem(actor, problem.id, { resolutionComment: '' })
+    expect(closed).toMatchObject({ resolvedById: actor.id, resolvedAt: expect.any(Date) })
+    expect(await problems.listProblems(actor, { status: 'open' })).toHaveLength(0)
+    const entries = await db.query.financialEntries.findMany({ where: eq(tables.financialEntries.sourceId, taskId) })
+    expect(entries).toMatchObject([{ type: 'cash_receipt', amountEur: -49 }])
+  })
+
+  it('keeps problem cash defaults independent from the assigned task and filters by problem type', async () => {
+    const { actor, hotelId } = await fixture()
+    const type = (await apartments.createApartmentType(actor, { name: 'Type', ...tariff }))!
+    const apartment = await apartments.createApartment(actor, apartmentInput(hotelId, type.id))
+    const problem = await problems.createProblem(actor, {
+      apartmentId: apartment.id, description: 'Забрать оплату', category: 'cash', expectedAmountEur: 65.25
+    })
+    const linked = await problems.createProblemTask(actor, problem.id, {
+      assigneeId: actor.id, title: 'Забрать остаток', category: 'cash', expectedAmountEur: 45.25,
+      dueOn: '2026-12-20', reportIncluded: false
+    })
+    expect(linked).toMatchObject({ category: 'cash', expectedAmountEur: 65.25, activeSolutionTask: { category: 'cash' } })
+    const taskId = linked.activeSolutionTask!.id
+    const cash = await db.query.cashTaskDetails.findFirst({ where: eq(tables.cashTaskDetails.taskId, taskId) })
+    expect(cash).toMatchObject({ expectedAmountEur: 45.25, reportIncluded: false, organizationId: actor.organizationId })
+    expect(await problems.listProblems(actor, { category: 'cash' })).toHaveLength(1)
+    const changed = await problems.updateProblem(actor, problem.id, { description: problem.description, category: 'general' })
+    expect(changed).toMatchObject({ category: 'general', expectedAmountEur: null, activeSolutionTask: { category: 'cash' } })
+    expect(await problems.listProblems(actor, { category: 'cash' })).toHaveLength(0)
+    const input = { taskId, taskDisposition: 'complete', receivedAmountEur: 42 }
+    await expect(problems.resolveProblem(actor, problem.id, input)).rejects.toMatchObject({ statusCode: 409 })
+    const { collectCashTask } = await import('../server/modules/task/cash-task.service')
+    await collectCashTask(actor, taskId, { amountEur: 43 })
+    await expect(problems.resolveProblem(actor, problem.id, { taskDisposition: 'cancel' })).rejects.toMatchObject({ statusCode: 409 })
+    await expect(problems.resolveProblem(actor, problem.id, { taskDisposition: 'complete' })).rejects.toMatchObject({ statusCode: 400 })
+    const closed = await problems.resolveProblem(actor, problem.id, input)
+    expect(closed).toMatchObject({ activeSolutionTask: null, resolvedById: actor.id, solutionTasks: [{ status: 'completed' }] })
+    const entries = await db.query.financialEntries.findMany({ where: eq(tables.financialEntries.sourceId, taskId) })
+    expect(entries).toMatchObject([{ type: 'cash_receipt', amountEur: -42, visibility: 'administrator' }])
   })
 
   it('preserves grouped work snapshots in both task entry points and checks all groups before completion', async () => {

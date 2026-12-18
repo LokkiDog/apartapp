@@ -15,6 +15,13 @@ export type Release = {
 // On release, set its status to released and date to the actual release date.
 export const changelog: Release[] = [
   {
+    version: '2026.12.18', date: '2026-12-18', status: 'upcoming', title: 'taskCostsAndProblems',
+    groups: [
+      { kind: 'added', items: ['taskCosts', 'problemCash'] },
+      { kind: 'improved', items: ['linkedTaskActions', 'taskRowFeedback'] }
+    ]
+  },
+  {
     version: '2026.12.16', date: '2026-12-16', status: 'upcoming', title: 'bookingAvailability',
     groups: [
       { kind: 'added', items: ['availabilitySearch', 'availabilityOffer', 'bookingDashboard'] }

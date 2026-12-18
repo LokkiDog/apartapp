@@ -3,7 +3,7 @@ import { WorkChecklistField } from "#fsd/entities/checklist";
 import type { ChecklistItem } from "@contracts/crm";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { LinenStatusControl, type Cleaning } from "#fsd/entities/cleaning";
-import type { Task } from "#fsd/entities/task";
+import { TaskCostFields, type Task } from "#fsd/entities/task";
 import type { Apartment } from "#fsd/entities/apartment";
 import { ApartmentSelect } from "#fsd/entities/apartment";
 import {
@@ -228,6 +228,7 @@ const taskForm = reactive({
   priority: "normal",
   dueOn: "",
   ownerCostEur: 0 as number | null,
+  assigneePayoutEur: 0 as number | null,
   checklist: [] as ChecklistItem[],
   category: 'general' as 'general' | 'cash',
   expectedAmountEur: 0 as number | null,
@@ -238,11 +239,13 @@ const taskValidationState = computed(() => ({
   ...taskForm,
   assigneeId:
     taskForm.assigneeId === "unassigned" ? (taskForm.category === 'cash' ? '' : null) : taskForm.assigneeId,
-  dueOn: taskForm.category === 'cash' ? taskForm.dueOn : taskForm.dueOn || null,
+  dueOn: taskForm.dueOn || null,
   ownerCostEur: taskForm.ownerCostEur ?? 0,
+  assigneePayoutEur: taskForm.assigneePayoutEur ?? 0,
 }));
 const validateTask = createFormValidator(taskCreateInputSchema, t);
 watch(() => taskForm.category, category => {
+  if (editingTask.value) return;
   if (category === 'cash') {
     taskForm.title = 'Получить наличные';
     taskForm.ownerCostEur = 0;
@@ -715,6 +718,7 @@ function resetTaskForm() {
     priority: "normal",
     dueOn: "",
     ownerCostEur: 0,
+    assigneePayoutEur: 0,
     checklist: [],
     category: 'general',
     expectedAmountEur: 0,
@@ -740,6 +744,7 @@ function openEditTask(task: Task) {
     priority: task.priority,
     dueOn: task.dueOn ?? "",
     ownerCostEur: task.ownerCostEur ?? 0,
+    assigneePayoutEur: task.assigneePayoutEur ?? 0,
     checklist: task.checklist.map((item) => ({ ...item })),
     category: task.category,
     expectedAmountEur: task.cash?.expectedAmountEur ?? 0,
@@ -763,9 +768,10 @@ async function saveTask() {
       checklist,
       expectedChecklist: checklist !== undefined ? previousChecklist : undefined,
       ownerCostEur: payload.ownerCostEur ?? 0,
+      assigneePayoutEur: payload.assigneePayoutEur ?? 0,
       assigneeId: assigneeId === "unassigned" ? null : assigneeId,
       dueOn: taskForm.dueOn || null,
-      ...(taskForm.category === 'cash' ? { expectedAmountEur: taskForm.expectedAmountEur ?? 0, reportIncluded: taskForm.reportIncluded, assigneeId: assigneeId === 'unassigned' ? undefined : assigneeId, dueOn: taskForm.dueOn || undefined } : {}),
+      ...(taskForm.category === 'cash' ? { expectedAmountEur: taskForm.expectedAmountEur ?? 0, reportIncluded: taskForm.reportIncluded, assigneeId: assigneeId === 'unassigned' ? undefined : assigneeId } : {}),
     };
     if (editingTask.value)
       await $fetch(`/api/tasks/${editingTask.value.id}`, {
@@ -1815,7 +1821,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
           <div class="work-task-row__content">
             <NuxtLink
               :to="workHref('task', task.id)"
-              class="block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+              class="block rounded-lg px-2 py-1 -m-1"
               ><p class="truncate font-semibold">
                 <UBadge v-if="task.category === 'cash'" color="primary" variant="soft" size="xs" class="mr-2 align-middle">{{ t('cash.category') }}</UBadge>
                 <span
@@ -1845,7 +1851,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
           </div>
           <NuxtLink
             :to="workHref('task', task.id)"
-            class="work-task-row__metadata block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+            class="work-task-row__metadata block rounded-lg px-2 py-1 -m-1"
           >
             <p class="truncate text-sm text-[var(--color-muted)]">
               {{ task.apartment.hotel.name }} ·
@@ -1924,7 +1930,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
               <div class="work-task-row__content">
                 <NuxtLink
                   :to="workHref('task', task.id)"
-                  class="block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+                  class="block rounded-lg px-2 py-1 -m-1"
                 >
                   <p class="truncate font-semibold">
                     <span
@@ -1944,7 +1950,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
               </div>
               <NuxtLink
                 :to="workHref('task', task.id)"
-                class="work-task-row__metadata block rounded-lg px-2 py-1 -m-1 hover:bg-[var(--color-surface-muted)]"
+                class="work-task-row__metadata block rounded-lg px-2 py-1 -m-1"
               >
                 <p class="truncate text-sm text-[var(--color-muted)]">
                   {{ task.apartment.hotel.name }} ·
@@ -2069,9 +2075,8 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
           ><UFormField v-if="taskForm.category === 'cash'" name="expectedAmountEur" :label="t('cash.expected')" required
             ><MoneyInput v-model="taskForm.expectedAmountEur" /></UFormField
           ><UCheckbox v-if="taskForm.category === 'cash'" v-model="taskForm.reportIncluded" name="reportIncluded" :label="t('cash.includeReport')" class="w-full" />
-          <UFormField v-if="isAdministrator" name="ownerCostEur" :label="t('workExtra.ownerCost')"
-            ><MoneyInput v-model="taskForm.ownerCostEur" /></UFormField
-          ><UFormField name="dueOn" :label="t('workExtra.dueDate')"
+          <TaskCostFields v-if="isAdministrator" v-model:owner-cost-eur="taskForm.ownerCostEur" v-model:assignee-payout-eur="taskForm.assigneePayoutEur" />
+          <UFormField name="dueOn" :label="t('workExtra.dueDate')"
             ><DateInput v-model="taskForm.dueOn" /></UFormField
           >
           <WorkChecklistField v-if="taskForm.category === 'general'" v-model="taskForm.checklist" :disabled="pending" />

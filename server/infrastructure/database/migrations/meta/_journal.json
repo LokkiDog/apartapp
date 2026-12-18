@@ -575,6 +575,20 @@
       "when": 1795651200007,
       "tag": "0081_dashboard_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795651200008,
+      "tag": "0082_task_assignee_payout",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795651200009,
+      "tag": "0083_problem_category",
+      "breakpoints": true
     }
   ]
 }

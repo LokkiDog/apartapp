@@ -1037,6 +1037,18 @@
     "cancel": "ביטול"
   },
   "problems": {
+    "linkedTask": "משימה מקושרת",
+    "completeTask": "השלמת המשימה",
+    "cancelTask": "ביטול המשימה",
+    "deleteTask": "מחיקת המשימה",
+    "finishChecklist": "יש להשלים תחילה את רשימת הבדיקה במשימה",
+    "collectFirst": "יש לסמן תחילה את איסוף המזומן במשימה",
+    "openTask": "פתיחת המשימה",
+    "receiveAndClose": "אישור קבלה וסגירה",
+    "type": "סוג",
+    "general": "רגילה",
+    "amountRequired": "יש להזין סכום גדול מאפס",
+    "receiveFirst": "יש לאשר תחילה את קבלת המזומן",
     "title": "בעיות",
     "add": "הוספת בעיה",
     "new": "בעיה חדשה",
@@ -1499,6 +1511,7 @@
     "description": "העדכונים ב־{brand}, לפי גרסאות.",
     "version": "גרסה {version}",
     "titles": {
+      "taskCostsAndProblems": "תשלום על משימות וניהול בעיות",
       "bookingAvailability": "תאריכים פנויים והזמנות בדף הבית",
       "bookingPeriodsAndAppearance": "טווחי הזמנות ועיצוב המערכת",
       "checklistsCleaningPhotosAndBookingMoves": "רשימות תיוג, תמונות בניקיונות והעברת הזמנות",
@@ -1514,6 +1527,10 @@
       "fixed": "תוקן"
     },
     "items": {
+      "taskCosts": "{highlight} מנהלים יכולים להזין בנפרד את החיוב לבעל הדירה ואת התשלום למבצע המשימה.",
+      "problemCash": "{highlight} אפשר לבחור בסוג ״מזומן״ ולציין את הסכום הצפוי.",
+      "linkedTaskActions": "אפשר לפתוח, להשלים, לבטל או למחוק {highlight} ישירות מכרטיס הבעיה.",
+      "taskRowFeedback": "{highlight} מודגשת במעבר עכבר, בלחיצה ובניווט באמצעות המקלדת.",
       "availabilitySearch": "{highlight} נפתח בלחיצה על ״תאריכים פנויים״ ליד ״הזמנה חדשה״ ברשימת ההזמנות. אפשר לסנן לפי תאריכים, לילות, אורחים, מתקנים, מלונות, סוגי דירות ודירות מסוימות. כברירת מחדל מוצגות רק הדירות שלי.",
       "availabilityOffer": "{highlight} אפשר להעתיק לאחר בחירת מספר אפשרויות. אם התאריכים תפוסים, ניתן להזיז את הכניסה עד 3, 7 או 14 ימים לכל כיוון. לחיצה על תקופה פנויה פותחת הזמנה עם תאריכים ומספר אורחים מוכנים מראש.",
       "bookingDashboard": "{highlight} זמינות כעת למנהלי מערכת דרך הגדרות דף הבית. הסיכום מציג כניסות, יציאות ומספר דירות תפוסות בשבעת הימים הקרובים.",
@@ -1577,6 +1594,10 @@
       "apartmentLinenSetting": "{highlight}. הגדרת איסוף הכביסה האוטומטי נשמרת כשפותחים שוב את כרטיס הדירה."
     },
     "highlights": {
+      "taskCosts": "במשימה",
+      "problemCash": "בכרטיס הבעיה",
+      "linkedTaskActions": "משימה מקושרת",
+      "taskRowFeedback": "שורת המשימה",
       "availabilitySearch": "חיפוש תאריכים פנויים",
       "availabilityOffer": "הצעה לאורח",
       "bookingDashboard": "הזמנות בדף הבית",
