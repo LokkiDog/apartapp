@@ -26,6 +26,19 @@ export const expenseInputSchema = z.object({
   description: z.string().trim().min(1, 'Введите описание').max(200, 'Описание не должно превышать 200 символов')
 })
 
+export const taskExpenseSchema = expenseInputSchema.omit({ apartmentId: true }).extend({
+  category: z.literal('task').catch('task'),
+  amountEur: expenseAmountSchema.pipe(z.number().positive())
+})
+export type TaskExpense = z.infer<typeof taskExpenseSchema>
+
+export function taskExpenseTotal(items: TaskExpense[]) {
+  return items.reduce((sum, item) => sum.plus(item.amountEur), new Decimal(0)).toNumber()
+}
+
+export const taskExpensesSchema = z.array(taskExpenseSchema).max(100)
+  .refine(items => taskExpenseTotal(items) <= 9_999_999_999.99, 'Превышена максимальная сумма расходов')
+
 export const expenseListQuerySchema = z.object({
   from: z.iso.date(),
   to: z.iso.date(),

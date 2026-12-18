@@ -20,7 +20,7 @@ describe('zero-valued money fields', () => {
   it('routes every other EUR entry through the shared money input', () => {
     const files = [
       'src/pages/calendar/CalendarPage.vue',
-      'src/pages/expenses/ExpensesPage.vue',
+      'src/features/manage-expense/ui/ExpenseForm.vue',
       'src/pages/inventory/InventoryPage.vue',
       'src/pages/problems/ProblemsPage.vue',
       'src/pages/settings/ApartmentTypesSettingsPage.vue',

@@ -1046,6 +1046,8 @@
     "vikaRemoved": "Vika account removed"
   },
   "expenses": {
+    "taskHint": "Save the task to keep these expenses. They appear in the report when the task is closed.",
+    "checkAmount": "Check the expense amount.",
     "category": "Category",
     "title": "Expenses",
     "add": "Add expense",
@@ -1540,7 +1542,7 @@
     "description": "{brand} updates, organized by version.",
     "version": "Version {version}",
     "titles": {
-      "taskCostsAndProblems": "Task payouts and issue management",
+      "taskCostsAndProblems": "Payouts, expenses and cleaning assignments",
       "bookingAvailability": "Apartment availability and booking dashboard",
       "bookingPeriodsAndAppearance": "Booking periods and CRM appearance",
       "checklistsCleaningPhotosAndBookingMoves": "Checklists, apartment photos in cleanings, and booking moves",
@@ -1556,6 +1558,11 @@
       "fixed": "Fixed"
     },
     "items": {
+      "payoutLedger": "{highlight} shows earnings, payments and the remaining balance for each worker.",
+      "taskExpenses": "{highlight} now support multiple expenses. Once the task is closed, the report lists them under Tasks.",
+      "expenseCategories": "{highlight} can be assigned to a report category.",
+      "bookingCleaningForm": "{highlight} directly from Bookings and stay on the same page after saving.",
+      "cleanerVisibility": "{highlight} see only their assigned cleanings, including in the history and dashboard.",
       "taskCosts": "{highlight} now let administrators enter the owner charge and assignee payout separately.",
       "problemCash": "{highlight} let you specify the expected amount when you select Cash as the issue type.",
       "linkedTaskActions": "{highlight} can be opened, completed, cancelled or deleted directly from the issue.",
@@ -1623,6 +1630,11 @@
       "apartmentLinenSetting": "{highlight}. The automatic linen collection setting persists when you reopen the apartment."
     },
     "highlights": {
+      "payoutLedger": "Payouts",
+      "taskExpenses": "Task details",
+      "expenseCategories": "Manual expenses",
+      "bookingCleaningForm": "Assign a cleaning",
+      "cleanerVisibility": "Cleaners",
       "taskCosts": "Task costs",
       "problemCash": "Cash issues",
       "linkedTaskActions": "Linked tasks",

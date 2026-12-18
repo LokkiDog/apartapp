@@ -1,3 +1,4 @@
+import { taskCompletionInputSchema, taskWorkProgressInputSchema } from '../shared/contracts/crm'
 import { describe, expect, it } from 'vitest'
 import { expenseInputSchema, expenseListQuerySchema } from '../shared/contracts/expense'
 
@@ -29,4 +30,15 @@ describe('expense contracts', () => {
     expect(expenseListQuerySchema.safeParse({ from: '2026-01-02', to: '2027-01-03' }).success).toBe(false)
     expect(expenseListQuerySchema.safeParse({ from: '2026-08-31', to: '2026-08-01' }).success).toBe(false)
   })
+})
+
+it('keeps task expenses scoped to the task and rejects invalid totals', () => {
+  const line = { occurredOn: '2026-12-01', amountEur: 4.555, description: ' Repair ' }
+  const input = { checklist: [], expenses: [{ ...line, apartmentId }] }
+  for (const schema of [taskCompletionInputSchema, taskWorkProgressInputSchema]) {
+    expect(schema.parse(input).expenses).toEqual([{ ...line, category: 'task', amountEur: 4.56, description: 'Repair' }])
+    expect(schema.parse({ checklist: [], expenses: [] }).expenses).toEqual([])
+    expect(schema.safeParse({ checklist: [], expenses: [{ ...line, amountEur: 0.001 }] }).success).toBe(false)
+    expect(schema.safeParse({ checklist: [], expenses: [line, { ...line, amountEur: 9999999999 }] }).success).toBe(false)
+  }
 })

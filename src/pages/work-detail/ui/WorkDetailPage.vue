@@ -10,12 +10,14 @@ import { useI18n } from 'vue-i18n'
 import { ConfirmActionModal, CopyField, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, StatusBadge } from '#fsd/shared/ui'
 import { WorkProgressForm } from '#fsd/features/work-progress'
 import { useCleaningRealtimeState, useTaskRealtimeState } from '#fsd/shared/realtime'
+import TaskExpenses from './TaskExpenses.vue'
+import type { TaskExpense } from '@contracts/expense'
 import CleaningApartmentPhotos from './CleaningApartmentPhotos.vue'
 
 type WorkKind = 'cleaning' | 'task'
 type InventoryReportSource = { id: string; reportedBy: { id: string; name: string }; reportedAt: string; appliedAt: string | null; approvedAt: string | null; approvedBy: { id: string; name: string } | null; usedQuantity: number; remainingQuantity: number; discrepancyQuantity: number; startingQuantity: number; expectedRemainingQuantity: number }
 type InventoryItem = { consumable: { id: string; name: string; unit: string }; autoWriteOffQuantity: number | null; quantity: number; usedQuantity: number; remainingQuantity: number; discrepancyQuantity: number; startingQuantity: number; expectedRemainingQuantity: number; report: InventoryReportSource | null }
-type ProgressPayload = { checklist: ChecklistItem[]; comment: string; hasProblem: boolean; problemDescription: string; problemDetails?: string; ownerCostEur?: number; problems: Array<{ id: string; description: string; details?: string; photos: File[] }>; inventoryReports?: Array<{ consumableId: string; usedQuantity: number; remainingQuantity: number }>; photos: File[] }
+type ProgressPayload = { checklist: ChecklistItem[]; comment: string; hasProblem: boolean; problemDescription: string; problemDetails?: string; problems: Array<{ id: string; description: string; details?: string; photos: File[] }>; inventoryReports?: Array<{ consumableId: string; usedQuantity: number; remainingQuantity: number }>; photos: File[] }
 type WorkAttachment = { id: string; fileName: string; mimeType: string }
 
 const props = defineProps<{ kind: WorkKind }>()
@@ -69,6 +71,8 @@ const backLabel = computed(() => cameFromInventory.value ? t('inventoryDiscrepan
 
 const cleaning = computed(() => props.kind === 'cleaning' ? work.value as Cleaning | null : null)
 const task = computed(() => props.kind === 'task' ? work.value as Task | null : null)
+const expenseDraft = ref<TaskExpense[]>()
+watch(task, () => { expenseDraft.value = undefined })
 const isCashTask = computed(() => task.value?.category === 'cash' && Boolean(task.value.cash))
 const collectedAmount = ref<number | null>(null)
 const receivedAmount = ref<number | null>(null)
@@ -174,7 +178,7 @@ onBeforeUnmount(() => {
 function title() { return props.kind === 'cleaning' ? `${t('calendar.cleaning')} · ${cleaning.value?.apartment.name ?? ''}` : task.value?.title ?? t('work.tasks') }
 function checklist() { return work.value?.checklist ?? [] }
 function cleanerNames() { return cleaning.value?.assignments.map(item => item.cleaner.name).join(', ') || t('work.notAssigned') }
-function draftBody(payload: ProgressPayload) { return { checklist: payload.checklist, comment: payload.comment, hasProblem: props.kind === 'task' ? payload.hasProblem : false, problemDescription: props.kind === 'task' ? payload.problemDescription : '', problemDetails: props.kind === 'task' ? payload.problemDetails : undefined, ownerCostEur: props.kind === 'task' ? payload.ownerCostEur : undefined, problems: props.kind === 'cleaning' ? payload.problems.map(problem => ({ id: problem.id, description: problem.description, details: problem.details })) : [], inventoryReports: props.kind === 'cleaning' && inventoryLoaded.value ? payload.inventoryReports : undefined } }
+function draftBody(payload: ProgressPayload) { return { checklist: payload.checklist, comment: payload.comment, hasProblem: props.kind === 'task' ? payload.hasProblem : false, problemDescription: props.kind === 'task' ? payload.problemDescription : '', problemDetails: props.kind === 'task' ? payload.problemDetails : undefined, expenses: task.value && !isCashTask.value ? expenseDraft.value : undefined, problems: props.kind === 'cleaning' ? payload.problems.map(problem => ({ id: problem.id, description: problem.description, details: problem.details })) : [], inventoryReports: props.kind === 'cleaning' && inventoryLoaded.value ? payload.inventoryReports : undefined } }
 
 async function refreshAttachments() {
   if (props.kind === 'cleaning') { attachments.value = []; return }
@@ -427,9 +431,10 @@ function requestComplete() {
         <UButton v-if="showCleaningAcceptance" class="min-h-11 w-full justify-center" color="warning" :loading="acceptancePending" @click="acceptAssignedCleaning">{{ t('work.acceptCleaning') }}</UButton>
         <UButton v-else class="min-h-11 w-full justify-center" icon="i-lucide-play" :loading="startPending" @click="startAssignedCleaning">{{ t('work.startCleaning') }}</UButton>
       </div>
-      <WorkProgressForm :key="`${work.id}-${attachments.length}`" :kind="props.kind" :checklist="work.checklist" :comment="work.comment" :has-problem="work.hasProblem" :problem-description="work.problemDescription" :problem-details="taskProblemDetails" :owner-cost-eur="task?.ownerCostEur" :problems="cleaning?.problems ?? []" :inventory-reports="inventoryReports" :attachments="attachments" :focus-consumable-id="focusConsumableId" :editable="isCashTask ? !['completed', 'canceled'].includes(work.status) && (isAdministrator || assignedToCurrent) : canProgress" :inventory-editable="inventoryEditable" :can-approve-inventory-discrepancy="inventoryEditable" :show-checklist="props.kind === 'task' || !isSpecialist" :show-inventory="isCashTask ? false : props.kind !== 'cleaning' || !isSpecialist" :can-complete="isCashTask ? false : canComplete" :complete-label="props.kind === 'task' ? taskCompleteLabel : undefined" :save-icon-only="props.kind === 'task' && task?.status === 'resolved'" :save-position="props.kind === 'task' && task?.status === 'resolved' ? 'left' : 'primary'" :center-actions="props.kind === 'task' && isAdministrator && task?.status === 'resolved'" :busy="pending" :error="error" :finish-hint="finishHint" @save="payload => saveProgress(payload)" @complete="payload => saveProgress(payload, true)" @save-inventory="saveInventoryOnly" @approve-inventory-discrepancy="requestInventoryDiscrepancyApproval">
-        <template v-if="props.kind === 'cleaning' && canUpdateLinen" #after-checklist>
-          <section class="progress-section">
+      <WorkProgressForm :key="`${work.id}-${attachments.length}`" :kind="props.kind" :checklist="work.checklist" :comment="work.comment" :has-problem="work.hasProblem" :problem-description="work.problemDescription" :problem-details="taskProblemDetails" :problems="cleaning?.problems ?? []" :inventory-reports="inventoryReports" :attachments="attachments" :focus-consumable-id="focusConsumableId" :editable="isCashTask ? !['completed', 'canceled'].includes(work.status) && (isAdministrator || assignedToCurrent) : canProgress" :inventory-editable="inventoryEditable" :can-approve-inventory-discrepancy="inventoryEditable" :show-checklist="props.kind === 'task' || !isSpecialist" :show-inventory="isCashTask ? false : props.kind !== 'cleaning' || !isSpecialist" :can-complete="isCashTask ? false : canComplete" :complete-label="props.kind === 'task' ? taskCompleteLabel : undefined" :save-icon-only="props.kind === 'task' && task?.status === 'resolved'" :save-position="props.kind === 'task' && task?.status === 'resolved' ? 'left' : 'primary'" :center-actions="props.kind === 'task' && isAdministrator && task?.status === 'resolved'" :busy="pending" :error="error" :finish-hint="finishHint" @save="payload => saveProgress(payload)" @complete="payload => saveProgress(payload, true)" @save-inventory="saveInventoryOnly" @approve-inventory-discrepancy="requestInventoryDiscrepancyApproval">
+        <template #after-checklist>
+          <TaskExpenses v-if="task && !isCashTask" v-model="expenseDraft" :task="task" :editable="canProgress && !pending" />
+          <section v-if="props.kind === 'cleaning' && canUpdateLinen" class="progress-section">
             <UCheckbox :model-value="cleaning?.linenCollected" :label="t('work.linenCollected')" class="min-h-11 items-center font-medium" @update:model-value="updateLinen($event === true)" />
           </section>
         </template>

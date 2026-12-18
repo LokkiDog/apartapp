@@ -1,3 +1,4 @@
+import { taskExpenseTotal, type TaskExpense } from '@contracts/expense'
 import type { Connection } from '../auth/email-reservation'
 import { insertTask } from './insert-task'
 import { and, desc, eq, inArray, lt, notInArray, or } from 'drizzle-orm'
@@ -68,6 +69,26 @@ export async function listTasks(actor: Actor, query: WorkListQuery = { view: 'al
   })
   const hasNextPage = query.view === 'history' && rows.length > query.limit
   const page = hasNextPage ? rows.slice(0, query.limit) : rows
+  // Closed tasks reflect subsequent edits and deletions from the expenses register.
+  const closed = page.filter(task => task.status === 'completed' && task.expenses !== null)
+  if (closed.length) {
+    const lines = await db.select({
+      taskId: financialEntries.taskId,
+      amountEur: financialEntries.amountEur, description: financialEntries.description, occurredOn: financialEntries.occurredOn
+    }).from(financialEntries).where(and(eq(financialEntries.organizationId, actor.organizationId),
+      inArray(financialEntries.taskId, closed.map(task => task.id)))).orderBy(desc(financialEntries.occurredOn))
+    const byTask = new Map<string, TaskExpense[]>()
+    for (const { taskId, ...line } of lines) {
+      if (!taskId) continue
+      const items = byTask.get(taskId) ?? []
+      items.push({ ...line, category: 'task' })
+      byTask.set(taskId, items)
+    }
+    for (const task of closed) {
+      task.expenses = byTask.get(task.id) ?? []
+      task.ownerCostEur = taskExpenseTotal(task.expenses)
+    }
+  }
   const serialized = page.map(task => ({ ...task, apartment: serializeApartment(task.apartment) }))
   if (query.view !== 'history') return serialized
   const last = page.at(-1)
@@ -87,6 +108,12 @@ export async function createTask(actor: Actor, input: unknown) {
   return task
 }
 
+function taskCosts(task: typeof tasks.$inferSelect, data: { expenses?: TaskExpense[] | null; ownerCostEur?: number }) {
+  const expenses = data.expenses ?? task.expenses
+  if (expenses && task.category === 'cash') throw createError({ statusCode: 400, statusMessage: 'Для наличных расходы недоступны' })
+  return { expenses, ownerCostEur: expenses ? taskExpenseTotal(expenses) : data.ownerCostEur ?? task.ownerCostEur }
+}
+
 export async function completeTask(actor: Actor, taskId: string, input: unknown) {
   requireRole(actor, 'administrator', 'cleaner', 'specialist')
   const data = taskCompletionInputSchema.parse(input)
@@ -97,8 +124,9 @@ export async function completeTask(actor: Actor, taskId: string, input: unknown)
   if (!actor.roles.includes('administrator') && task.assigneeId !== actor.id) throw createError({ statusCode: 403, statusMessage: 'Задача не назначена вам' })
   const completeChecklist = task.checklist.every(required => data.checklist.some(item => item.label === required.label && item.checked))
   if (!completeChecklist || groupedChecklistChanged(data.checklist, task.checklist) || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
-  const ownerCostEur = data.ownerCostEur ?? task.ownerCostEur
-  const [updated] = await db.update(tasks).set({ status: 'resolved', checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), ownerCostEur, updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning()
+  const { expenses, ownerCostEur } = taskCosts(task, data)
+  const [updated] = await db.update(tasks).set({ status: 'resolved', checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), expenses, ownerCostEur, updatedAt: new Date() }).where(and(eq(tasks.id, taskId), eq(tasks.organizationId, actor.organizationId), eq(tasks.status, task.status), actor.roles.includes('administrator') ? undefined : eq(tasks.assigneeId, actor.id))).returning()
+  if (!updated) throw createError({ statusCode: 409, statusMessage: 'Задача изменилась. Откройте её заново' })
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'task.resolved', entityType: 'task', entityId: taskId })
   const problemId = await syncTaskProblem(actor, task, data)
   await publishTaskChange({ actor, taskId, assigneeIds: [updated?.assigneeId], reason: 'resolved' })
@@ -113,7 +141,7 @@ export async function completeTask(actor: Actor, taskId: string, input: unknown)
 
 export async function finalizeTask(
   tx: Connection, actor: Actor, task: typeof tasks.$inferSelect,
-  data: Pick<typeof tasks.$inferSelect, 'checklist' | 'comment' | 'hasProblem' | 'problemDescription'> & { problemDetails?: string, ownerCostEur?: number }
+  data: Pick<typeof tasks.$inferSelect, 'checklist' | 'comment' | 'hasProblem' | 'problemDescription'> & { problemDetails?: string, ownerCostEur?: number, expenses?: TaskExpense[] | null }
 ) {
   requireRole(actor, 'administrator')
   if (task.category !== 'general' || !['open', 'in_progress', 'resolved'].includes(task.status)) {
@@ -122,15 +150,24 @@ export async function finalizeTask(
   const completeChecklist = task.checklist.every(required => data.checklist.some(item => item.label === required.label && item.checked))
   if (!completeChecklist || groupedChecklistChanged(data.checklist, task.checklist) || data.checklist.some(item => !item.checked)) throw createError({ statusCode: 400, statusMessage: 'Завершите обязательный чек-лист' })
   const taskId = task.id
-  const ownerCostEur = data.ownerCostEur ?? task.ownerCostEur
+  const { expenses, ownerCostEur } = taskCosts(task, data)
   const now = new Date()
   const [completed] = await tx.update(tasks).set({
     status: 'completed', checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem,
-    problemDescription: data.problemDescription, problemDetails: data.problemDetails, ownerCostEur,
+    problemDescription: data.problemDescription, problemDetails: data.problemDetails, expenses, ownerCostEur,
     completedAt: now, updatedAt: now
   }).where(and(eq(tasks.organizationId, actor.organizationId), eq(tasks.id, taskId), eq(tasks.status, task.status))).returning()
   if (!completed) throw createError({ statusCode: 409, statusMessage: 'Статус задачи изменился' })
-  if (ownerCostEur > 0) await createFinancialEntry({ organizationId: actor.organizationId, apartmentId: task.apartmentId, type: 'task_charge', visibility: 'manager', amountEur: ownerCostEur, occurredOn: new Date().toISOString().slice(0, 10), description: task.title, sourceType: 'task', sourceId: taskId, problemId: task.problemId ?? null, createdById: actor.id }, tx as unknown as typeof db)
+  if (expenses) {
+    for (const expense of expenses) {
+      await createFinancialEntry({
+        organizationId: actor.organizationId, apartmentId: task.apartmentId, taskId,
+        type: 'manual_expense', expenseCategory: 'task', visibility: 'manager',
+        amountEur: expense.amountEur, occurredOn: expense.occurredOn, description: expense.description,
+        sourceType: 'task_expense', sourceId: crypto.randomUUID(), problemId: task.problemId, createdById: actor.id
+      }, tx as unknown as typeof db)
+    }
+  } else if (ownerCostEur > 0) await createFinancialEntry({ organizationId: actor.organizationId, apartmentId: task.apartmentId, type: 'task_charge', visibility: 'manager', amountEur: ownerCostEur, occurredOn: new Date().toISOString().slice(0, 10), description: task.title, sourceType: 'task', sourceId: taskId, problemId: task.problemId ?? null, createdById: actor.id }, tx as unknown as typeof db)
   return completed
 }
 
@@ -170,7 +207,8 @@ export async function saveTaskProgress(actor: Actor, taskId: string, input: unkn
   if (groupedChecklistChanged(data.checklist, task.checklist)) {
     throw createError({ statusCode: 409, statusMessage: 'Чек-лист задачи изменился. Откройте её заново' })
   }
-  const [updated] = await db.update(tasks).set({ checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), ...(data.ownerCostEur === undefined ? {} : { ownerCostEur: data.ownerCostEur }), updatedAt: new Date() }).where(eq(tasks.id, taskId)).returning()
+  const [updated] = await db.update(tasks).set({ checklist: data.checklist, comment: data.comment, hasProblem: data.hasProblem, problemDescription: data.problemDescription, ...(data.problemDetails === undefined ? {} : { problemDetails: data.problemDetails }), ...taskCosts(task, data), updatedAt: new Date() }).where(and(eq(tasks.id, taskId), eq(tasks.organizationId, actor.organizationId), eq(tasks.status, task.status), actor.roles.includes('administrator') ? undefined : eq(tasks.assigneeId, actor.id))).returning()
+  if (!updated) throw createError({ statusCode: 409, statusMessage: 'Задача изменилась. Откройте её заново' })
   await syncTaskProblem(actor, task, data)
   await writeAuditLog({ organizationId: actor.organizationId, actorId: actor.id, action: 'task.progress_saved', entityType: 'task', entityId: taskId })
   await publishTaskChange({ actor, taskId, assigneeIds: [updated?.assigneeId], reason: 'progress' })
@@ -197,6 +235,7 @@ export async function updateTask(actor: Actor, taskId: string, input: unknown) {
     const assignee = await db.query.users.findFirst({ where: and(eq(users.id, data.assigneeId), eq(users.organizationId, actor.organizationId), eq(users.status, 'active'), eq(users.isSuperuser, false)) })
     if (!assignee || !canBeWorkAssignee(assignee.roles)) throw createError({ statusCode: 400, statusMessage: 'Исполнитель должен быть активным исполнителем, специалистом или администратором' })
   }
+  if (task.expenses && data.ownerCostEur !== undefined) delete data.ownerCostEur
   const beforeChecklist = data.checklist && expectedChecklist
   const [updated] = await db.update(tasks).set({ ...data, updatedAt: new Date() }).where(and(
     eq(tasks.id, taskId), eq(tasks.organizationId, actor.organizationId), eq(tasks.status, task.status),

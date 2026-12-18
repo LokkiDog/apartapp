@@ -17,8 +17,9 @@ export const changelog: Release[] = [
   {
     version: '2026.12.18', date: '2026-12-18', status: 'upcoming', title: 'taskCostsAndProblems',
     groups: [
-      { kind: 'added', items: ['taskCosts', 'problemCash'] },
-      { kind: 'improved', items: ['linkedTaskActions', 'taskRowFeedback'] }
+      { kind: 'added', items: ['payoutLedger', 'taskExpenses', 'expenseCategories', 'taskCosts', 'problemCash'] },
+      { kind: 'improved', items: ['bookingCleaningForm', 'linkedTaskActions', 'taskRowFeedback'] },
+      { kind: 'fixed', items: ['cleanerVisibility'] }
     ]
   },
   {

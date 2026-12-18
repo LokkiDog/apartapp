@@ -1,3 +1,4 @@
+import type { TaskExpense } from '@contracts/expense'
 import type { ChecklistItem } from '@contracts/crm'
 
 export { default as TaskCostFields } from './ui/TaskCostFields.vue'
@@ -13,6 +14,7 @@ export type Task = {
   priority: string
   status: string
   dueOn: string | null
+  expenses?: TaskExpense[] | null
   ownerCostEur: number
   assigneePayoutEur: number
   checklist: ChecklistItem[]

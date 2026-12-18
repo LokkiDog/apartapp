@@ -23,6 +23,7 @@ export async function getManagerTeamSnapshot(organizationId: string, apartmentId
 }
 
 export async function createFinancialEntry(input: {
+  taskId?: string
   expenseCategory?: Category
   organizationId: string; apartmentId: string; type: 'cleaning_charge' | 'inventory_charge' | 'task_charge' | 'guest_service_charge' | 'compensation' | 'manual_expense' | 'cash_receipt'; visibility: 'administrator' | 'manager'; amountEur: number; occurredOn: string; description: string; sourceType: string; sourceId: string; createdById: string; problemId?: string | null
 }, database: Pick<typeof db, 'query' | 'insert'> = db) {
@@ -257,6 +258,7 @@ export async function listExpenses(actor: Actor, input: unknown) {
   return db.select({
     id: financialEntries.id,
     apartmentId: financialEntries.apartmentId,
+    taskId: financialEntries.taskId,
     apartmentName: apartments.name,
     hotelName: hotels.name,
     occurredOn: financialEntries.occurredOn,
@@ -302,11 +304,12 @@ export async function updateExpense(actor: Actor, expenseId: string, input: unkn
     where: and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense'), ...specialistExpenseConditions(actor))
   })
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Расход не найден' })
+  if (existing.taskId && existing.apartmentId !== data.apartmentId) throw createError({ statusCode: 409, statusMessage: 'Апартамент расхода задан задачей' })
   const apartment = await db.query.apartments.findFirst({ where: and(eq(apartments.id, data.apartmentId), eq(apartments.organizationId, actor.organizationId)) })
   if (!apartment) throw createError({ statusCode: 404, statusMessage: 'Апартамент не найден' })
   const managerTeamSnapshot = await getManagerTeamSnapshot(actor.organizationId, data.apartmentId)
   const [updated] = await db.update(financialEntries)
-    .set({ expenseCategory: data.category, apartmentId: data.apartmentId, occurredOn: data.occurredOn, amountEur: data.amountEur, description: data.description, managerTeamSnapshot })
+    .set({ expenseCategory: existing.taskId ? 'task' : data.category, apartmentId: data.apartmentId, occurredOn: data.occurredOn, amountEur: data.amountEur, description: data.description, managerTeamSnapshot })
     .where(and(eq(financialEntries.id, expenseId), eq(financialEntries.organizationId, actor.organizationId), eq(financialEntries.type, 'manual_expense'), ...specialistExpenseConditions(actor)))
     .returning()
   if (!updated) throw createError({ statusCode: 404, statusMessage: 'Расход не найден' })

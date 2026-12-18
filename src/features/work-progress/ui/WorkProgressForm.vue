@@ -2,7 +2,7 @@
 import { clientResourceUrl } from "#fsd/shared/auth"
 import type { FormErrorEvent } from '@nuxt/ui'
 import { createFormValidator, formatDateTime, useSubmitFormValidation } from '#fsd/shared/lib'
-import { MoneyInput, PhotoFileInput, PhotoViewer } from '#fsd/shared/ui'
+import { PhotoFileInput, PhotoViewer } from '#fsd/shared/ui'
 import { taskWorkProgressInputSchema, type ChecklistItem } from '@contracts/crm'
 
 type WorkAttachment = { id: string; fileName: string }
@@ -10,7 +10,7 @@ type CleaningProblemSource = { id: string; description: string; details: string;
 type CleaningProblemDraft = CleaningProblemSource & { photos: File[]; previews: Array<{ file: File; url: string }> }
 type InventoryReportSource = { id: string; reportedBy: { id: string; name: string }; reportedAt: string; appliedAt: string | null; approvedAt: string | null; approvedBy: { id: string; name: string } | null; usedQuantity: number; remainingQuantity: number; discrepancyQuantity: number; startingQuantity: number; expectedRemainingQuantity: number }
 type InventoryItem = { consumable: { id: string; name: string; unit: string }; autoWriteOffQuantity: number | null; quantity: number; usedQuantity: number; remainingQuantity: number; discrepancyQuantity: number; startingQuantity: number; expectedRemainingQuantity: number; report: InventoryReportSource | null; remainingTouched?: boolean }
-type ProgressPayload = { checklist: ChecklistItem[]; comment: string; hasProblem: boolean; problemDescription: string; problemDetails?: string; ownerCostEur?: number; problems: Array<{ id: string; description: string; details?: string; photos: File[] }>; inventoryReports?: Array<{ consumableId: string; usedQuantity: number; remainingQuantity: number }>; photos: File[] }
+type ProgressPayload = { checklist: ChecklistItem[]; comment: string; hasProblem: boolean; problemDescription: string; problemDetails?: string; problems: Array<{ id: string; description: string; details?: string; photos: File[] }>; inventoryReports?: Array<{ consumableId: string; usedQuantity: number; remainingQuantity: number }>; photos: File[] }
 const { t } = useI18n()
 
 const props = withDefaults(defineProps<{
@@ -20,7 +20,6 @@ const props = withDefaults(defineProps<{
   hasProblem?: boolean
   problemDescription?: string
   problemDetails?: string
-  ownerCostEur?: number
   problems?: CleaningProblemSource[]
   inventoryReports?: InventoryItem[]
   attachments?: Array<{ id: string; fileName: string }>
@@ -39,7 +38,7 @@ const props = withDefaults(defineProps<{
   busy?: boolean
   error?: string
   finishHint?: string
-}>(), { comment: '', hasProblem: false, problemDescription: '', problemDetails: '', ownerCostEur: 0, problems: () => [], inventoryReports: () => [], attachments: () => [], focusConsumableId: '', editable: false, canComplete: false, completeLabel: '', saveIconOnly: false, savePosition: 'primary', centerActions: false, inventoryEditable: false, canApproveInventoryDiscrepancy: false, showChecklist: true, showInventory: true, showCommentProblems: true, busy: false, error: '', finishHint: '' })
+}>(), { comment: '', hasProblem: false, problemDescription: '', problemDetails: '', problems: () => [], inventoryReports: () => [], attachments: () => [], focusConsumableId: '', editable: false, canComplete: false, completeLabel: '', saveIconOnly: false, savePosition: 'primary', centerActions: false, inventoryEditable: false, canApproveInventoryDiscrepancy: false, showChecklist: true, showInventory: true, showCommentProblems: true, busy: false, error: '', finishHint: '' })
 
 const emit = defineEmits<{ save: [payload: ProgressPayload]; complete: [payload: ProgressPayload]; saveInventory: [reports: NonNullable<ProgressPayload['inventoryReports']>]; approveInventoryDiscrepancy: [item: InventoryItem] }>()
 const checklist = ref<ChecklistItem[]>([])
@@ -47,8 +46,6 @@ const comment = ref('')
 const hasProblem = ref(false)
 const problemDescription = ref('')
 const problemDetails = ref('')
-const ownerCostEur = ref<number | null>(0)
-const taskCost = computed(() => props.kind === 'task' ? ownerCostEur.value ?? 0 : undefined)
 const problems = ref<CleaningProblemDraft[]>([])
 const photos = ref<File[]>([])
 const photoPreviews = ref<Array<{ file: File; url: string }>>([])
@@ -62,7 +59,6 @@ const validationState = computed(() => ({
   hasProblem: hasProblem.value,
   problemDescription: problemDescription.value,
   problemDetails: problemDetails.value,
-  ownerCostEur: taskCost.value,
   problems: props.kind === 'cleaning' ? problems.value.map(problem => ({ id: problem.id, description: problem.description, details: problem.details })) : [],
   inventoryReports: props.kind === 'cleaning' ? inventoryReports.value.map(item => ({ consumableId: item.consumable.id, usedQuantity: item.usedQuantity, remainingQuantity: item.remainingQuantity })) : undefined
 }))
@@ -72,14 +68,13 @@ const validateProgress = createFormValidator(taskWorkProgressInputSchema, t, {
     : []
 })
 
-watch(() => [props.checklist, props.comment, props.hasProblem, props.problemDescription, props.problemDetails, props.ownerCostEur, props.problems, props.inventoryReports], () => {
+watch(() => [props.checklist, props.comment, props.hasProblem, props.problemDescription, props.problemDetails, props.problems, props.inventoryReports], () => {
   clearProblemPhotoPreviews()
   checklist.value = props.checklist.map(item => ({ ...item }))
   comment.value = props.comment
   hasProblem.value = props.hasProblem
   problemDescription.value = props.problemDescription
   problemDetails.value = props.problemDetails
-  ownerCostEur.value = props.ownerCostEur
   problems.value = props.problems.map(problem => ({ ...problem, attachments: problem.attachments.map(attachment => ({ ...attachment })), photos: [], previews: [] }))
   inventoryReports.value = props.inventoryReports.map(item => ({ ...item, consumable: { ...item.consumable }, remainingTouched: false }))
 }, { immediate: true, deep: true })
@@ -112,7 +107,6 @@ function payload(): ProgressPayload {
     hasProblem: hasProblem.value,
     problemDescription: problemDescription.value,
     problemDetails: problemDetails.value,
-    ownerCostEur: taskCost.value,
     problems: props.kind === 'cleaning' ? problems.value.map(problem => ({ id: problem.id, description: problem.description, details: problem.details, photos: problem.photos })) : [],
     inventoryReports: props.kind === 'cleaning' ? inventoryReports.value.map(item => ({ consumableId: item.consumable.id, usedQuantity: Number(item.usedQuantity) || 0, remainingQuantity: Number(item.remainingQuantity) || 0 })) : undefined,
     photos: photos.value
@@ -176,11 +170,6 @@ onBeforeUnmount(() => { clearPhotoPreviews(); clearProblemPhotoPreviews() })
         </template>
       </div>
       <p v-else class="text-sm text-[var(--color-muted)]">{{ t('progress.notConfiguredChecklist') }}</p>
-    </section>
-
-    <section v-if="kind === 'task'" class="progress-section">
-      <div class="progress-section__heading"><div><h2>{{ t('work.cost') }}</h2></div><UIcon name="i-lucide-banknote" class="size-5 text-[var(--color-primary)]" /></div>
-      <UFormField name="ownerCostEur" :label="t('work.cost')" :error="false" class="w-full"><MoneyInput v-model="ownerCostEur" :disabled="!editable" class="w-full tabular-nums" /></UFormField>
     </section>
 
     <slot name="after-checklist" />

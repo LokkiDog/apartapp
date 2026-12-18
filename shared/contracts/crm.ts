@@ -1,3 +1,4 @@
+import { taskExpensesSchema } from './expense'
 import { guestEmailSchema } from './guests'
 import { z } from 'zod'
 import Decimal from 'decimal.js'
@@ -349,13 +350,12 @@ export const workProgressInputSchema = z.object({
   }
 })
 
-export const taskCompletionInputSchema = completionInputSchema.and(z.object({
-  ownerCostEur: moneyEurSchema.optional()
-}))
-
-export const taskWorkProgressInputSchema = workProgressInputSchema.and(z.object({
-  ownerCostEur: moneyEurSchema.optional()
-}))
+const taskCostsSchema = z.object({
+  ownerCostEur: moneyEurSchema.optional(),
+  expenses: taskExpensesSchema.optional()
+})
+export const taskCompletionInputSchema = completionInputSchema.and(taskCostsSchema)
+export const taskWorkProgressInputSchema = workProgressInputSchema.and(taskCostsSchema)
 
 export const cleaningInventoryReportInputSchema = z.object({
   reports: z.array(z.object({

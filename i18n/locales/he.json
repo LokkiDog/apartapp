@@ -1046,6 +1046,8 @@
     "vikaRemoved": "חשבון ויקה הוסר"
   },
   "expenses": {
+    "taskHint": "יש לשמור את המשימה כדי לשמור את ההוצאות. הן יופיעו בדוח לאחר סגירת המשימה.",
+    "checkAmount": "יש לבדוק את סכום ההוצאות.",
     "category": "קטגוריה",
     "title": "הוצאות",
     "add": "הוספת הוצאה",
@@ -1540,7 +1542,7 @@
     "description": "העדכונים ב־{brand}, לפי גרסאות.",
     "version": "גרסה {version}",
     "titles": {
-      "taskCostsAndProblems": "תשלום על משימות וניהול בעיות",
+      "taskCostsAndProblems": "תשלומים, הוצאות ושיבוץ ניקיונות",
       "bookingAvailability": "תאריכים פנויים והזמנות בדף הבית",
       "bookingPeriodsAndAppearance": "טווחי הזמנות ועיצוב המערכת",
       "checklistsCleaningPhotosAndBookingMoves": "רשימות תיוג, תמונות בניקיונות והעברת הזמנות",
@@ -1556,6 +1558,11 @@
       "fixed": "תוקן"
     },
     "items": {
+      "payoutLedger": "{highlight} אפשר לראות את הסכומים שנצברו, התשלומים והיתרה לכל עובד.",
+      "taskExpenses": "{highlight} אפשר להוסיף כמה הוצאות. לאחר סגירת המשימה הן יופיעו בדוח בקטגוריית המשימות.",
+      "expenseCategories": "{highlight} אפשר לבחור קטגוריה בדוח.",
+      "bookingCleaningForm": "{highlight} אפשרי ישירות ממסך ההזמנות. לאחר השמירה נשארים באותו מסך.",
+      "cleanerVisibility": "{highlight} רואים רק ניקיונות ששובצו אליהם, גם בהיסטוריה ובלוח הבקרה.",
       "taskCosts": "{highlight} מנהלים יכולים להזין בנפרד את החיוב לבעל הדירה ואת התשלום למבצע המשימה.",
       "problemCash": "{highlight} אפשר לבחור בסוג ״מזומן״ ולציין את הסכום הצפוי.",
       "linkedTaskActions": "אפשר לפתוח, להשלים, לבטל או למחוק {highlight} ישירות מכרטיס הבעיה.",
@@ -1623,6 +1630,11 @@
       "apartmentLinenSetting": "{highlight}. הגדרת איסוף הכביסה האוטומטי נשמרת כשפותחים שוב את כרטיס הדירה."
     },
     "highlights": {
+      "payoutLedger": "במסך התשלומים",
+      "taskExpenses": "בכרטיס המשימה",
+      "expenseCategories": "להוצאות ידניות",
+      "bookingCleaningForm": "שיבוץ ניקיון",
+      "cleanerVisibility": "עובדי הניקיון",
       "taskCosts": "במשימה",
       "problemCash": "בכרטיס הבעיה",
       "linkedTaskActions": "משימה מקושרת",

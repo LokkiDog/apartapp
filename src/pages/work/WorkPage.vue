@@ -2084,7 +2084,7 @@ function taskMenuItems(task: Task): DropdownMenuItem[] {
           ><UFormField v-if="taskForm.category === 'cash'" name="expectedAmountEur" :label="t('cash.expected')" required
             ><MoneyInput v-model="taskForm.expectedAmountEur" /></UFormField
           ><UCheckbox v-if="taskForm.category === 'cash'" v-model="taskForm.reportIncluded" name="reportIncluded" :label="t('cash.includeReport')" class="w-full" />
-          <TaskCostFields v-if="isAdministrator" v-model:owner-cost-eur="taskForm.ownerCostEur" v-model:assignee-payout-eur="taskForm.assigneePayoutEur" />
+          <TaskCostFields v-if="isAdministrator" :itemized="Boolean(editingTask?.expenses)" v-model:owner-cost-eur="taskForm.ownerCostEur" v-model:assignee-payout-eur="taskForm.assigneePayoutEur" />
           <UFormField name="dueOn" :label="t('workExtra.dueDate')"
             ><DateInput v-model="taskForm.dueOn" /></UFormField
           >

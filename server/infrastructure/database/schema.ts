@@ -1,3 +1,4 @@
+import type { TaskExpense } from '@contracts/expense'
 import type { NameTranslations } from '../../../shared/utils/localized-name'
 import type { ChecklistConfiguration, ChecklistItem, ChecklistTemplateEntry } from '@contracts/crm'
 import { currencies, defaultCurrency } from '@contracts/currency'
@@ -429,6 +430,7 @@ export const tasks = pgTable('tasks', {
   priority: taskPriorityEnum('priority').notNull().default('normal'),
   status: taskStatusEnum('status').notNull().default('open'),
   dueOn: date('due_on'),
+  expenses: jsonb('expenses').$type<TaskExpense[]>(),
   ownerCostEur: numeric('owner_cost_eur', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0),
   assigneePayoutEur: numeric('assignee_payout_eur', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0),
   checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
@@ -572,6 +574,7 @@ export const financialEntries = pgTable('financial_entries', {
   id: uuid('id').primaryKey().defaultRandom(),
   organizationId: uuid('organization_id').notNull().references(() => organizations.id),
   apartmentId: uuid('apartment_id').notNull().references(() => apartments.id),
+  taskId: uuid('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
   managerTeamSnapshot: jsonb('manager_team_snapshot').$type<Array<{ id: string, name: string }>>().notNull().default(sql`'[]'::jsonb`),
   type: financialEntryTypeEnum('type').notNull(),
   expenseCategory: managerExpenseCategoryEnum('expense_category'),
@@ -586,6 +589,7 @@ export const financialEntries = pgTable('financial_entries', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, table => [
   uniqueIndex('financial_source_type_id_unique').on(table.sourceType, table.sourceId, table.type),
+  index('financial_entries_task_idx').on(table.taskId),
   index('financial_report_date_idx').on(table.organizationId, table.occurredOn)
 ])
 

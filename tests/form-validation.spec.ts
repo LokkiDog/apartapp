@@ -126,7 +126,7 @@ describe('CRUD form registry', () => {
     ['src/pages/calendar/CalendarPage.vue', ['id="stay-form"', 'name="checkInOn"']],
     ['src/features/manage-cleaning/ui/CleaningFormSlideover.vue', ['id="cleaning-form"', 'name="scheduledOn"']],
     ['src/pages/work/WorkPage.vue', ['id="task-form"', 'name="title"']],
-    ['src/pages/expenses/ExpensesPage.vue', ['id="expense-form"', 'name="amountEur"']],
+    ['src/features/manage-expense/ui/ExpenseForm.vue', ['id="expense-form"', 'name="amountEur"']],
     ['src/pages/settings/ServicesSettingsPage.vue', ['id="service-form"', 'name="priceEur"']],
     ['src/pages/settings/ApartmentTypesSettingsPage.vue', ['id="apartment-type-form"']],
     ['src/pages/inventory/InventoryPage.vue', ['id="consumable-form"', 'name="category"']]
