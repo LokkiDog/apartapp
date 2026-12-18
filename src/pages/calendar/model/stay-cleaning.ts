@@ -1,3 +1,4 @@
+import type { InjectionKey } from 'vue'
 import type { Stay } from '#fsd/entities/stay'
 
 export type StayCleaningPresentation = {
@@ -33,5 +34,7 @@ export function stayCleaningPresentation(stay: Pick<Stay, 'cleaning'>, translate
 export function stayCleaningHref(stay: Pick<Stay, 'id' | 'cleaning'>) {
   return stay.cleaning?.id
     ? `/cleanings/${encodeURIComponent(stay.cleaning.id)}`
-    : `/work?stayId=${encodeURIComponent(stay.id)}`
+    : undefined
 }
+
+export const assignStayCleaningKey: InjectionKey<(stay: Stay) => void> = Symbol('assignStayCleaning')

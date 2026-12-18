@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import { inject } from 'vue'
 import type { Stay } from '#fsd/entities/stay'
 import { formatDate, useMoneyFormat, getFormatLocale } from '#fsd/shared/lib'
 import { useCurrentUser } from '#fsd/shared/auth'
 import StayServiceIcons from './StayServiceIcons.vue'
-import { stayCleaningHref, stayCleaningPresentation } from './model/stay-cleaning'
+import { assignStayCleaningKey, stayCleaningHref, stayCleaningPresentation } from './model/stay-cleaning'
 import { useI18n } from 'vue-i18n'
 
+const assignCleaning = inject(assignStayCleaningKey)
 const props = defineProps<{
   stay: Stay
   variant: 'agenda' | 'apartment'
@@ -74,7 +76,7 @@ function menuItems(stay: Stay): DropdownMenuItem[][] {
       </p>
     </div>
     <div class="stay-agenda-item__actions">
-      <NuxtLink v-if="canManageCleaning" :to="stayCleaningHref(stay)" class="stay-cleaning-indicator" :class="stayCleaningPresentation(stay, t).className" :title="stayCleaningPresentation(stay, t).label" :aria-label="stayCleaningPresentation(stay, t).label"><UIcon :name="stayCleaningPresentation(stay, t).icon" class="size-4" /></NuxtLink>
+      <ULink v-if="canManageCleaning" raw :to="stayCleaningHref(stay)" @click="!stay.cleaning?.id && assignCleaning?.(stay)" class="stay-cleaning-indicator" :class="stayCleaningPresentation(stay, t).className" :title="stayCleaningPresentation(stay, t).label" :aria-label="stayCleaningPresentation(stay, t).label"><UIcon :name="stayCleaningPresentation(stay, t).icon" class="size-4" /></ULink>
       <UDropdownMenu v-if="menuItems(stay).length" :items="menuItems(stay)" :content="{ align: 'end' }" :modal="false"><UButton color="neutral" variant="ghost" icon="i-lucide-ellipsis-vertical" :aria-label="`${t('calendar.editBooking')} ${stay.apartment.name}`" class="stay-agenda-action active:scale-[0.96] transition-transform" /></UDropdownMenu>
     </div>
   </article>
@@ -93,7 +95,7 @@ function menuItems(stay: Stay): DropdownMenuItem[][] {
       </p>
     </div>
     <div class="apartment-bookings__actions">
-      <NuxtLink v-if="canManageCleaning" :to="stayCleaningHref(stay)" class="stay-cleaning-indicator" :class="stayCleaningPresentation(stay, t).className" :title="stayCleaningPresentation(stay, t).label" :aria-label="stayCleaningPresentation(stay, t).label"><UIcon :name="stayCleaningPresentation(stay, t).icon" class="size-4" /></NuxtLink>
+      <ULink v-if="canManageCleaning" raw :to="stayCleaningHref(stay)" @click="!stay.cleaning?.id && assignCleaning?.(stay)" class="stay-cleaning-indicator" :class="stayCleaningPresentation(stay, t).className" :title="stayCleaningPresentation(stay, t).label" :aria-label="stayCleaningPresentation(stay, t).label"><UIcon :name="stayCleaningPresentation(stay, t).icon" class="size-4" /></ULink>
       <UDropdownMenu v-if="menuItems(stay).length" :items="menuItems(stay)" :content="{ align: 'end' }" :modal="false"><UButton color="neutral" variant="ghost" icon="i-lucide-ellipsis-vertical" :aria-label="`${t('calendarExtra.bookingActions')}: ${stay.apartment.name}`" class="min-h-11 min-w-11 active:scale-[0.96] transition-transform" /></UDropdownMenu>
     </div>
   </article>

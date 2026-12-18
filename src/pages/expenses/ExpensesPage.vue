@@ -2,10 +2,10 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { ApartmentSelect } from '#fsd/entities/apartment'
 import { useCurrentUser } from '#fsd/shared/auth'
-import { createFormValidator, formatDate, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
+import { createFormValidator, formatDate, useExpenseCategories, useMoneyFormat, useSubmitFormValidation } from '#fsd/shared/lib'
 import { DateInput, DateRangeInput, DeleteConfirmModal, EmptyState, MoneyInput, PageHeader, ResponsiveFormDialog } from '#fsd/shared/ui'
 import { useI18n } from 'vue-i18n'
-import { canAccessExpenses, expenseInputSchema, type ExpenseApartment } from '@contracts/expense'
+import { canAccessExpenses, expenseInputSchema, type ExpenseInput, type ExpenseApartment } from '@contracts/expense'
 
 type Expense = {
   id: string
@@ -14,6 +14,7 @@ type Expense = {
   hotelName: string
   occurredOn: string
   amountEur: number
+  category: ExpenseInput['category'] | null
   description: string
   problemId: string | null
   createdAt: string
@@ -42,7 +43,8 @@ const error = ref('')
 const hydrated = ref(false)
 const expenseToEdit = ref<Expense | null>(null)
 const expenseToDelete = ref<Expense | null>(null)
-const form = reactive({ apartmentId: '', occurredOn: iso(today), amountEur: 0, description: '' })
+const { items: categoryItems } = useExpenseCategories()
+const form = reactive<Required<ExpenseInput>>({ category: 'other', apartmentId: '', occurredOn: iso(today), amountEur: 0, description: '' })
 const validation = useSubmitFormValidation()
 const validate = createFormValidator(expenseInputSchema, t)
 
@@ -62,7 +64,7 @@ function expenseMenuItems(expense: Expense): DropdownMenuItem[] {
 }
 
 function resetForm() {
-  Object.assign(form, { apartmentId: apartments.value?.[0]?.id ?? '', occurredOn: iso(new Date()), amountEur: 0, description: '' })
+  Object.assign(form, { category: 'other', apartmentId: apartments.value?.[0]?.id ?? '', occurredOn: iso(new Date()), amountEur: 0, description: '' })
 }
 function openCreate() {
   error.value = ''
@@ -75,7 +77,7 @@ function openEdit(expense: Expense) {
   if (expense.problemId) { void navigateTo(`/problems?problemId=${encodeURIComponent(expense.problemId)}`); return }
   error.value = ''
   expenseToEdit.value = expense
-  Object.assign(form, { apartmentId: expense.apartmentId, occurredOn: expense.occurredOn, amountEur: Number(expense.amountEur), description: expense.description })
+  Object.assign(form, { category: expense.category ?? 'other', apartmentId: expense.apartmentId, occurredOn: expense.occurredOn, amountEur: Number(expense.amountEur), description: expense.description })
   validation.reset()
   open.value = true
 }
@@ -142,7 +144,16 @@ async function remove() {
     <EmptyState v-else icon="i-lucide-receipt" :title="t('expenses.emptyTitle')" :description="t('expenses.emptyDescription')"><template #actions><UButton @click="openCreate">{{ t('expenses.add') }}</UButton></template></EmptyState>
 
     <ResponsiveFormDialog confirm-outside-close :outside-close-blocked="pending" v-model:open="open" :title="expenseToEdit ? t('expenses.edit') : t('expenses.new')" :modal="true" :overlay="true">
-      <template #body><UForm :key="validation.formKey.value" id="expense-form" :state="form" :validate="validate" :validate-on="validation.validateOn.value" novalidate class="form-grid" @error="validation.onError" @submit="save"><UFormField name="apartmentId" :label="t('expenses.apartment')"><ApartmentSelect v-model="form.apartmentId" :apartments="apartments ?? []" /></UFormField><UFormField name="occurredOn" :label="t('expenses.date')"><DateInput v-model="form.occurredOn" /></UFormField><UFormField name="amountEur" :label="t('expenses.amount')"><MoneyInput v-model="form.amountEur" /></UFormField><UFormField name="description" :label="t('expenses.description')" class="w-full"><UTextarea v-model="form.description" class="w-full" :rows="4" maxlength="200" placeholder="Mixer repair" /></UFormField><UAlert v-if="error" color="error" variant="soft" :description="error" /></UForm></template>
+      <template #body>
+        <UForm :key="validation.formKey.value" id="expense-form" :state="form" :validate="validate" :validate-on="validation.validateOn.value" novalidate class="form-grid" @error="validation.onError" @submit="save">
+          <UFormField name="apartmentId" :label="t('expenses.apartment')"><ApartmentSelect v-model="form.apartmentId" :apartments="apartments ?? []" /></UFormField>
+          <UFormField name="occurredOn" :label="t('expenses.date')"><DateInput v-model="form.occurredOn" /></UFormField>
+          <UFormField name="amountEur" :label="t('expenses.amount')"><MoneyInput v-model="form.amountEur" /></UFormField>
+          <UFormField name="category" :label="t('expenses.category')"><USelect v-model="form.category" :items="categoryItems" class="min-h-11 w-full text-left" /></UFormField>
+          <UFormField name="description" :label="t('expenses.description')" class="col-span-full w-full"><UTextarea v-model="form.description" class="w-full" :rows="4" maxlength="200" placeholder="Mixer repair" /></UFormField>
+          <UAlert v-if="error" color="error" variant="soft" :description="error" />
+        </UForm>
+      </template>
       <template #footer><div class="form-actions form-actions--footer"><UButton type="button" color="neutral" variant="ghost" @click="open = false">{{ t('expenses.cancel') }}</UButton><UButton type="submit" form="expense-form" :loading="pending">{{ expenseToEdit ? t('expenses.save') : t('expenses.add') }}</UButton></div></template>
     </ResponsiveFormDialog>
     <DeleteConfirmModal v-model:open="deleteOpen" :title="t('expenses.delete')" :description="t('expenses.deleteDescription')" :loading="pending" :error="error" @confirm="remove" />

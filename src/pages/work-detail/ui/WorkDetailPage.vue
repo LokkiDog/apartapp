@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isLinenSpecialist } from '#shared/utils/cleaning-access'
 import type { Cleaning } from '#fsd/entities/cleaning'
 import type { ChecklistItem } from '@contracts/crm'
 import { HotelLocationMap } from '#fsd/entities/hotel'
@@ -34,7 +35,7 @@ const cleaningRealtime = useCleaningRealtimeState()
 const taskRealtime = useTaskRealtimeState()
 const id = String(route.params.id)
 const isAdministrator = computed(() => Boolean(currentUser.value?.roles.includes('administrator')))
-const isSpecialist = computed(() => Boolean(currentUser.value?.roles.includes('specialist')))
+const isSpecialist = computed(() => props.kind === 'cleaning' ? isLinenSpecialist(currentUser.value?.roles ?? []) : Boolean(currentUser.value?.roles.includes('specialist')))
 const workRequest = await useAsyncData(`work-detail-${props.kind}-${id}`, () => currentUser.value ? $fetch<Cleaning | Task>(`/api/${props.kind}s/${id}`) : Promise.resolve(null), { server: false, default: () => null, watch: [currentUser] })
 const work = workRequest.data as Ref<Cleaning | Task | null>
 const { status, refresh, error: workLoadError } = workRequest

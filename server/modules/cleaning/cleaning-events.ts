@@ -1,3 +1,4 @@
+import { isLinenSpecialist } from '../../../shared/utils/cleaning-access'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Actor } from '../../infrastructure/auth/actor'
 import { db } from '../../infrastructure/database/client'
@@ -59,7 +60,8 @@ async function audience(input: { actor: Actor; before?: CleaningEventSnapshot; a
   const candidates = await db.select({ id: users.id, roles: users.roles }).from(users).where(and(eq(users.organizationId, input.actor.organizationId), eq(users.status, 'active')))
   const activeIds = new Set(candidates.map(user => user.id))
   const administratorIds = candidates.filter(user => user.roles.includes('administrator')).map(user => user.id)
-  const specialistIds = candidates.filter(user => user.roles.includes('specialist')).map(user => user.id)
+  const specialistIds = candidates.filter(user => isLinenSpecialist(user.roles)).map(user => user.id)
+  const managerIds = new Set(candidates.filter(user => !user.roles.includes('cleaner')).map(user => user.id))
   const managerRows = apartmentIds.length
     ? await db.select({ userId: apartmentManagers.userId }).from(apartmentManagers).where(and(eq(apartmentManagers.organizationId, input.actor.organizationId), inArray(apartmentManagers.apartmentId, apartmentIds)))
     : []
@@ -75,7 +77,7 @@ async function audience(input: { actor: Actor; before?: CleaningEventSnapshot; a
       ...specialistIds,
       ...previousCleanerIds,
       ...currentCleanerIds,
-      ...managerRows.map(row => row.userId).filter(id => activeIds.has(id))
+      ...managerRows.map(row => row.userId).filter(id => managerIds.has(id))
     ])
   }
 }

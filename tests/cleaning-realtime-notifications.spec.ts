@@ -95,7 +95,7 @@ describe('cleaning realtime notifications', () => {
     expect(events).toContain("eq(users.organizationId, input.actor.organizationId)")
     expect(events).toContain("eq(apartmentManagers.organizationId, input.actor.organizationId)")
     expect(events).toContain("eq(users.status, 'active')")
-    expect(events).toContain("candidates.filter(user => user.roles.includes('specialist'))")
+    expect(events).toContain("candidates.filter(user => isLinenSpecialist(user.roles))")
     expect(events).toContain('...specialistIds')
     expect(events).toContain('...managerRows.map(row => row.userId)')
     expect(events).not.toContain("input.reason === 'progress') set(participants")

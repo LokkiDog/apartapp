@@ -12,7 +12,8 @@ import {
   formatDateTime,
   useSubmitFormValidation,
 } from "#fsd/shared/lib";
-import { useCurrentUser } from "#fsd/shared/auth";
+import { canViewAllCleanings, isLinenSpecialist } from '#shared/utils/cleaning-access';
+import { useCurrentUser, useCurrentUserScope } from "#fsd/shared/auth";
 import { useNotificationState } from "#fsd/features/manage-notifications";
 import {
   DateInput,
@@ -52,6 +53,7 @@ type WorkKind = "cleaning" | "task";
 type WorkToDelete = { kind: WorkKind; id: string; label: string };
 
 const currentUser = useCurrentUser();
+const userScope = useCurrentUserScope();
 const notificationState = useNotificationState();
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -129,7 +131,10 @@ let taskHistoryRequest: AbortController | undefined;
 const allCleanings = computed(() => {
   const items = new Map(cleaningHistoryItems.value.map(item => [item.id, item]));
   for (const item of cleanings.value ?? []) items.set(item.id, item);
-  return [...items.values()];
+  const user = currentUser.value;
+  if (!user) return [];
+  if (canViewAllCleanings(user.roles)) return [...items.values()];
+  return [...items.values()].filter(item => item.assignments.some(assignment => assignment.cleanerId === user.id));
 });
 const allTasks = computed(() => {
   const items = new Map(taskHistoryItems.value.map(item => [item.id, item]));
@@ -137,18 +142,30 @@ const allTasks = computed(() => {
   return [...items.values()];
 });
 
+let historyGeneration = 0;
+function resetCleaningHistory() {
+  historyGeneration++;
+  cleaningHistoryLoading.value = false;
+  cleaningHistoryItems.value = [];
+  cleaningHistoryCursor.value = undefined;
+  if (currentUser.value && historyOpen.value) void loadCleaningHistory();
+}
+watch(userScope, resetCleaningHistory);
+
 async function loadCleaningHistory() {
   if (cleaningHistoryLoading.value || cleaningHistoryCursor.value === null) return;
+  const generation = historyGeneration;
   cleaningHistoryLoading.value = true;
   try {
     const page = await $fetch<PaginatedWorkList<Cleaning>>("/api/cleanings", {
       query: { view: "history", limit: 50, ...(cleaningHistoryCursor.value ? { cursor: cleaningHistoryCursor.value } : {}) },
     });
+    if (generation !== historyGeneration) return;
     const known = new Set(cleaningHistoryItems.value.map(item => item.id));
     cleaningHistoryItems.value.push(...page.items.filter(item => !known.has(item.id)));
     cleaningHistoryCursor.value = page.nextCursor;
   } finally {
-    cleaningHistoryLoading.value = false;
+    if (generation === historyGeneration) cleaningHistoryLoading.value = false;
   }
 }
 
@@ -197,6 +214,10 @@ async function toggleTaskHistory() {
 
 watch(notificationState.cleaningRevision, () => {
   if (currentUser.value) {
+    const change = notificationState.lastCleaningChange.value;
+    if (!canViewAllCleanings(currentUser.value.roles) && (!change || change.reason === "updated" || change.reason === "deleted")) {
+      resetCleaningHistory();
+    }
     void refreshCleanings();
   }
 });
@@ -213,7 +234,7 @@ const isAdministrator = computed(() =>
   Boolean(currentUser.value?.roles.includes("administrator")),
 );
 const isSpecialist = computed(() =>
-  Boolean(currentUser.value?.roles.includes("specialist")),
+  isLinenSpecialist(currentUser.value?.roles ?? []),
 );
 const pending = ref(false);
 const error = ref("");
@@ -805,20 +826,8 @@ async function saveCleaning(draft: CleaningDraft) {
   pending.value = true;
   error.value = "";
   try {
-    await $fetch(
-      editingCleaning.value
-        ? `/api/cleanings/${editingCleaning.value.id}`
-        : "/api/cleanings",
-      {
-        method: editingCleaning.value ? "PATCH" : "POST",
-        body: {
-          ...draft,
-          ownerTotalEur: Number(
-            draft.cleanerPoolEur + draft.laundryEur + draft.serviceEur,
-          ),
-        },
-      },
-    );
+    const { saveCleaningDraft } = await import("#fsd/features/manage-cleaning");
+    await saveCleaningDraft(draft, editingCleaning.value?.id);
     cleaningOpen.value = false;
     editingCleaning.value = null;
     initialStayId.value = null;

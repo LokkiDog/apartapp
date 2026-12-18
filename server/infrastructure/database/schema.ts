@@ -554,12 +554,27 @@ export const cleaningInventoryReports = pgTable('cleaning_inventory_reports', {
   check('cleaning_inventory_report_quantities_nonnegative', sql`${table.usedQuantity} >= 0 AND ${table.remainingQuantity} >= 0`)
 ])
 
+export const payoutEntries = pgTable('payout_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull().references(() => organizations.id),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  createdById: uuid('created_by_id').notNull().references(() => users.id),
+  occurredOn: date('occurred_on').notNull(),
+  description: text('description').notNull(),
+  amountEur: numeric('amount_eur', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+  ...timestamps
+}, table => [
+  check('payout_amount_nonzero', sql`${table.amountEur} <> 0`),
+  index('payout_user_date_idx').on(table.organizationId, table.userId, table.occurredOn)
+])
+
 export const financialEntries = pgTable('financial_entries', {
   id: uuid('id').primaryKey().defaultRandom(),
   organizationId: uuid('organization_id').notNull().references(() => organizations.id),
   apartmentId: uuid('apartment_id').notNull().references(() => apartments.id),
   managerTeamSnapshot: jsonb('manager_team_snapshot').$type<Array<{ id: string, name: string }>>().notNull().default(sql`'[]'::jsonb`),
   type: financialEntryTypeEnum('type').notNull(),
+  expenseCategory: managerExpenseCategoryEnum('expense_category'),
   visibility: visibilityEnum('visibility').notNull().default('manager'),
   amountEur: numeric('amount_eur', { precision: 12, scale: 2, mode: 'number' }).notNull(),
   occurredOn: date('occurred_on').notNull(),

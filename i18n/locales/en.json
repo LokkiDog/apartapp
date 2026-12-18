@@ -1,4 +1,32 @@
 {
+  "payouts": {
+    "addPayment": "Add payout",
+    "title": "Payouts",
+    "debt": "Total outstanding across all periods",
+    "worker": "Worker",
+    "search": "Search workers",
+    "opening": "Opening",
+    "accrued": "Earned",
+    "paid": "Paid",
+    "balance": "Balance",
+    "advance": "Advance",
+    "total": "Total",
+    "back": "All workers",
+    "add": "Add row",
+    "edit": "Edit row",
+    "remove": "Delete row?",
+    "confirm": "Totals will be recalculated without this entry.",
+    "empty": "No workers found",
+    "noLines": "No entries for this period",
+    "negative": "Payment",
+    "positive": "Earnings",
+    "invalid": "Enter a non-zero amount with up to two decimal places.",
+    "loadError": "Could not load payouts",
+    "saveError": "Could not save changes. Please try again.",
+    "preview": "Closing balance",
+    "outside": "Date outside this period. The row will appear in the period of the transaction.",
+    "actions": "Row actions"
+  },
   "availability": {
     "title": "Free dates",
     "exact": "Exact dates",
@@ -1018,6 +1046,7 @@
     "vikaRemoved": "Vika account removed"
   },
   "expenses": {
+    "category": "Category",
     "title": "Expenses",
     "add": "Add expense",
     "period": "Period",

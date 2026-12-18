@@ -1,3 +1,5 @@
+import { canViewAllCleanings, isLinenSpecialist } from '../../../shared/utils/cleaning-access'
+import { cleaningAssignmentScope } from './cleaning-access'
 import { and, asc, desc, eq, exists, gte, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { cleaningAssignmentInputSchema, cleaningInputSchema, cleaningLinenUpdateSchema, cleaningRouteUpdateSchema, cleaningTariffOverrideSchema, cleaningUpdateSchema, completionInputSchema, workProgressInputSchema, type WorkListQuery } from '@contracts/crm'
 import { canAccessAssignedWork, requireRole, requireWorkSectionAccess, type Actor } from '../../infrastructure/auth/actor'
@@ -105,15 +107,8 @@ export async function listCleanings(actor: Actor, query: WorkListQuery = { view:
       )!)
     }
   }
-  if (!actor.roles.includes('administrator') && !actor.roles.includes('specialist')) {
-    const assigned = await db.select({ cleaningId: cleaningAssignments.cleaningId })
-      .from(cleaningAssignments)
-      .where(eq(cleaningAssignments.cleanerId, actor.id))
-    if (!assigned.length) return query.view === 'history' ? { items: [], nextCursor: null } : []
-    criteria.push(inArray(cleanings.id, assigned.map(item => item.cleaningId)))
-  }
   const all = await db.query.cleanings.findMany({
-    where: and(...criteria),
+    where: and(...criteria, cleaningAssignmentScope(actor)),
     with: { apartment: { with: { hotel: true, type: true, managerAssignments: { with: { manager: { columns: { id: true, name: true } } } } } }, assignments: { with: { cleaner: { columns: { id: true, name: true } } } }, problems: true, guestPreparation: true, stay: true },
     orderBy: query.view === 'history' ? [desc(cleanings.scheduledOn), desc(cleanings.id)] : [asc(cleanings.scheduledOn), asc(cleanings.id)],
     limit: query.view === 'history' ? query.limit + 1 : undefined
@@ -148,7 +143,7 @@ export async function listCleanings(actor: Actor, query: WorkListQuery = { view:
   const serializeCleaning = (cleaning: (typeof page)[number]) => ({ ...cleaning, linenPlan: linenPlan(cleaning), problems: cleaning.problems.map(problem => ({ ...problem, attachments: attachmentsByProblem.get(problem.id) ?? [] })), apartment: serializeApartment(cleaning.apartment) })
   let serialized
   if (actor.roles.includes('administrator')) serialized = page.map(cleaning => ({ ...serializeCleaning(cleaning), cashAssigneeId: cashAssigneeByCleaning.get(cleaning.id) ?? null }))
-  else if (actor.roles.includes('specialist')) serialized = page.map(cleaning => ({
+  else if (isLinenSpecialist(actor.roles)) serialized = page.map(cleaning => ({
     id: cleaning.id,
     apartmentId: cleaning.apartmentId,
     status: cleaning.status,
@@ -357,8 +352,7 @@ export async function updateCleaningLinen(actor: Actor, cleaningId: string, inpu
     with: { assignments: true }
   })
   if (!cleaning) throw createError({ statusCode: 404, statusMessage: 'Уборка не найдена' })
-  const canUpdate = actor.roles.includes('administrator')
-    || actor.roles.includes('specialist')
+  const canUpdate = canViewAllCleanings(actor.roles)
     || cleaning.assignments.some(assignment => canAccessAssignedWork(actor, assignment.cleanerId))
   if (!canUpdate) throw createError({ statusCode: 403, statusMessage: 'Недостаточно прав' })
   const [updated] = await db.update(cleanings)

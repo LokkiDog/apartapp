@@ -6,12 +6,14 @@ const activeOwner = shallowRef<symbol | null>(null)
 
 <script setup lang="ts">
 import { localizedName } from '#shared/utils/localized-name'
+import { inject } from 'vue'
 import type { Stay } from '#fsd/entities/stay'
 import { formatDate, useMoneyFormat } from '#fsd/shared/lib'
-import { stayCleaningPresentation } from './model/stay-cleaning'
+import { assignStayCleaningKey, stayCleaningHref, stayCleaningPresentation } from './model/stay-cleaning'
 import StayServiceIcons from './StayServiceIcons.vue'
 import { useI18n } from 'vue-i18n'
 
+const assignCleaning = inject(assignStayCleaningKey)
 const props = withDefaults(defineProps<{
   stay: Stay
   context: 'arrival' | 'stay' | 'departure'
@@ -59,6 +61,12 @@ const nights = computed(() => Math.max(0, Math.round((Date.parse(`${props.stay.c
 const guestCount = computed(() => props.stay.adultCount === null || props.stay.childCount === null ? null : props.stay.adultCount + props.stay.childCount)
 const guestBreakdown = computed(() => guestCount.value === null ? t('icalImport.guestsEnteredSeparately') : `${guestCount.value} · ${props.stay.adultCount}${props.stay.childCount ? `, ${props.stay.childCount} ${t('calendar.children').toLocaleLowerCase()}` : ''}`)
 const servicesLabel = computed(() => props.stay.services?.map(service => localizedName(service.nameSnapshot, service.nameTranslationsSnapshot, locale.value)).join(', ') ?? '')
+
+function openCleaning() {
+  if (hasCleaning.value) return
+  isOpen.value = false
+  assignCleaning?.(props.stay)
+}
 
 function selectAction(action: 'edit' | 'delete') {
   isOpen.value = false
@@ -128,7 +136,7 @@ function selectAction(action: 'edit' | 'delete') {
 
           <div v-if="canEdit || canManageCleaning || canDelete" class="grid gap-2">
             <UButton v-if="canEdit" block color="neutral" variant="soft" icon="i-lucide-pencil" @click="selectAction('edit')">{{ t('calendar.editBooking') }}</UButton>
-            <UButton v-if="canManageCleaning" block color="primary" variant="soft" icon="i-lucide-broom" :to="hasCleaning ? `/cleanings/${encodeURIComponent(stay.cleaning!.id)}` : `/work?stayId=${encodeURIComponent(stay.id)}`">{{ hasCleaning ? t('work.open') : t('common.assignCleaning') }}</UButton>
+            <UButton v-if="canManageCleaning" block color="primary" variant="soft" icon="i-lucide-broom" :to="stayCleaningHref(stay)" @click="openCleaning">{{ hasCleaning ? t('work.open') : t('common.assignCleaning') }}</UButton>
             <UButton v-if="canDelete" block color="error" variant="ghost" icon="i-lucide-trash-2" class="min-h-11" @click="selectAction('delete')">{{ t('calendar.deleteBooking') }}</UButton>
           </div>
         </div>

@@ -9,6 +9,14 @@ describe('expense contracts', () => {
     expect(expense).toEqual({ apartmentId, occurredOn: '2026-08-12', amountEur: 18.56, description: 'Замена смесителя' })
   })
 
+  it('accepts only statement categories for manual expenses', () => {
+    const data = { apartmentId, occurredOn: '2026-08-12', amountEur: 10, description: 'Repair' }
+    for (const category of ['cleaning', 'inventory', 'task', 'other']) {
+      expect(expenseInputSchema.parse({ ...data, category }).category).toBe(category)
+    }
+    expect(expenseInputSchema.safeParse({ ...data, category: 'unknown' }).success).toBe(false)
+  })
+
   it('rejects invalid expense fields', () => {
     expect(expenseInputSchema.safeParse({ apartmentId: 'wrong', occurredOn: '2026-08-12', amountEur: 10, description: 'Расход' }).success).toBe(false)
     expect(expenseInputSchema.safeParse({ apartmentId, occurredOn: '2026-08-12', amountEur: 0, description: 'Расход' }).success).toBe(false)

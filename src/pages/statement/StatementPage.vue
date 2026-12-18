@@ -2,7 +2,7 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { ApartmentSelect, matchesApartmentSearch } from '#fsd/entities/apartment'
 import { useCurrentUser } from '#fsd/shared/auth'
-import { useMoneyFormat } from '#fsd/shared/lib'
+import { useExpenseCategories, useMoneyFormat } from '#fsd/shared/lib'
 import { EmptyState, MonthInput, PageHeader, StatusBadge } from '#fsd/shared/ui'
 import { downloadManagerExpensePdf } from './lib/manager-expense-pdf'
 import { createManagerExpenseCategoryVisibility, managerExpenseCategories, managerExpenseReportTotal, updateManagerExpenseCategoryVisibility, type ManagerExpenseCategory, type ManagerExpenseCategoryVisibility, type ManagerExpenseLine } from './model/manager-expense-report'
@@ -74,7 +74,7 @@ const filteredReports = computed(() => {
   if (!apartmentSearch.value.trim()) return sortedReports.value
   return sortedReports.value.filter(item => matchesApartmentSearch({ name: item.apartmentName, hotelName: item.hotelName }, apartmentSearch.value))
 })
-const categoryLabels: Record<Category, string> = { cleaning: t('work.cleanings'), inventory: t('reports.procurement'), task: t('work.tasks'), other: t('reports.finance') }
+const { labels: categoryLabels } = useExpenseCategories()
 const totalEur = computed(() => managerExpenseReportTotal(draftLines.value, draftCategoryVisibility.value))
 const hasUnsavedChanges = computed(() => {
   if (!report.value) return false
@@ -82,7 +82,7 @@ const hasUnsavedChanges = computed(() => {
   const draft = { categoryVisibility: draftCategoryVisibility.value, lines: draftLines.value.map(({ category, description, occurredOn, amountEur, position, included, problemId }) => ({ category, description, occurredOn, amountEur, position, included, problemId })) }
   return JSON.stringify(saved) !== JSON.stringify(draft)
 })
-const addItems = computed<DropdownMenuItem[][]>(() => [managerExpenseCategories.map(category => ({ label: categoryLabels[category], icon: category === 'cleaning' ? 'i-lucide-broom' : category === 'inventory' ? 'i-lucide-package' : category === 'task' ? 'i-lucide-wrench' : 'i-lucide-receipt', onSelect: () => addLine(category) }))])
+const addItems = computed<DropdownMenuItem[][]>(() => [managerExpenseCategories.map(category => ({ label: categoryLabels.value[category], icon: category === 'cleaning' ? 'i-lucide-broom' : category === 'inventory' ? 'i-lucide-package' : category === 'task' ? 'i-lucide-wrench' : 'i-lucide-receipt', onSelect: () => addLine(category) }))])
 
 function selectApartment(id: string) {
   selectedApartmentId.value = id

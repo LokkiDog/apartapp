@@ -1,8 +1,9 @@
+import { cleaningAssignmentScope } from '../cleaning/cleaning-access'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm'
 import type { DashboardResponse } from '@contracts/dashboard'
 import { canAccessWorkSection, managedApartmentIds, type Actor } from '../../infrastructure/auth/actor'
 import { db } from '../../infrastructure/database/client'
-import { cleaningAssignments, cleaningProblems, cleanings, stays, tasks } from '../../infrastructure/database/schema'
+import { cleaningProblems, cleanings, stays, tasks } from '../../infrastructure/database/schema'
 
 const activeCleaningStatuses = ['unassigned', 'assigned', 'in_progress'] as const
 const activeTaskStatuses = ['open', 'in_progress', 'resolved'] as const
@@ -46,13 +47,7 @@ export async function dashboardSummary(actor: Actor, month: string): Promise<Das
         limit: 5
       }).then(rows => rows.filter((stay): stay is typeof stay & { adultCount: number; childCount: number } => stay.adultCount !== null && stay.childCount !== null))
 
-  let accessibleCleaningIds: string[] | null = null
-  if (canViewWork && !administrator && !specialist) {
-    accessibleCleaningIds = (await db.select({ id: cleaningAssignments.cleaningId })
-      .from(cleaningAssignments)
-      .where(eq(cleaningAssignments.cleanerId, actor.id))).map(item => item.id)
-  }
-  const cleaningPromise = !canViewWork || (accessibleCleaningIds && !accessibleCleaningIds.length)
+  const cleaningPromise = !canViewWork
     ? Promise.resolve([])
     : db.query.cleanings.findMany({
         where: and(
@@ -60,7 +55,7 @@ export async function dashboardSummary(actor: Actor, month: string): Promise<Das
           inArray(cleanings.status, activeCleaningStatuses),
           gte(cleanings.scheduledOn, range.from),
           lt(cleanings.scheduledOn, range.to),
-          accessibleCleaningIds ? inArray(cleanings.id, accessibleCleaningIds) : undefined
+          cleaningAssignmentScope(actor)
         ),
         columns: { id: true, status: true, scheduledOn: true, tariffSnapshot: true },
         with: { apartment: { columns: { name: true }, with: { hotel: { columns: { name: true } } } } },

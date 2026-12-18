@@ -48,6 +48,7 @@ export function getCrmNavigation(user: NavigationUser | null | undefined, t: (ke
       label: t('nav.statement'),
       icon: 'i-lucide-wallet-cards',
     },
+    { to: '/payouts', label: t('payouts.title'), icon: 'i-lucide-banknote' },
   ]
   const managerFinance = [
     {

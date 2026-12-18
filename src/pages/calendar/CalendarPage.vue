@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { provide } from 'vue'
+import { assignStayCleaningKey } from './model/stay-cleaning'
 import { localizedName, type NameTranslations } from '#shared/utils/localized-name'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { Apartment } from '#fsd/entities/apartment'
@@ -30,6 +32,7 @@ import { importedStayInputSchema, stayInputSchema } from '@contracts/crm'
 import type { GuestSummary } from '@contracts/guests'
 import { z } from 'zod'
 
+const LazyStayCleaningForm = defineAsyncComponent(() => import('./StayCleaningForm.vue'))
 const LazyStayDetailsSlideover = defineAsyncComponent(() => import('./StayDetailsSlideover.vue'))
 
 type CalendarMember = { id: string; status: string; isVika: boolean }
@@ -190,6 +193,11 @@ const canEditStays = computed(() => Boolean(user.value?.roles.some(role => ['adm
 const canDeleteStays = computed(() => Boolean(user.value?.roles.some(role => ['administrator', 'manager'].includes(role))))
 
 const isAdministrator = computed(() => Boolean(user.value?.roles.includes('administrator')))
+const cleaningStay = ref<Stay | null>(null)
+provide(assignStayCleaningKey, stay => {
+  if (isAdministrator.value && !stay.cleaning?.id) cleaningStay.value = stay
+})
+watch(userScope, () => { cleaningStay.value = null })
 const canUseGuestDirectory = computed(() => isAdministrator.value && user.value?.guestsEnabled === true && !user.value.inSystem)
 const canUseVika = computed(() => isAdministrator.value && user.value?.vikaEnabled === true)
 watch([open, userScope], ([isOpen, scope], [, previousScope]) => {
@@ -1005,6 +1013,13 @@ async function saveStay() {
 
     </div>
 
+    <LazyStayCleaningForm
+      v-if="isAdministrator && cleaningStay"
+      :stay="cleaningStay"
+      :apartments="apartments ?? []"
+      @close="cleaningStay = null"
+      @saved="refreshStayDetails"
+    />
     <LazyStayDetailsSlideover v-if="detailsOpen" v-model:open="detailsOpen" :stay="selectedStay" :can-edit="canEditStays" :can-delete="Boolean(selectedStay && canDeleteBooking(selectedStay))" :can-manage-cleaning="Boolean(user?.roles.includes('administrator'))" :show-service-prices="showFinancialDetails" @update:open="closeStayLink" @edit="openEdit" @delete="openDelete" @saved="refreshStayDetails" />
 
     <ResponsiveFormDialog confirm-outside-close v-model:open="open" :title="editingStay ? t('calendar.editBooking') : t('calendar.newStay')" :modal="true" :overlay="true" :dismissible="!pending && !guestDialog">

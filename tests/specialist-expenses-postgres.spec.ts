@@ -56,6 +56,17 @@ describe.skipIf(!url)('specialist expense permissions in PostgreSQL', () => {
     expect((await db.query.users.findFirst({ where: eq(tables.users.id, f.specialist.id) }))!.expensesEnabled).toBe(true)
   })
 
+  it('keeps manual expense categories in the list and automatic statement', async () => {
+    const { administrator, data } = await fixture()
+    const entry = await finance.createExpense(administrator, { ...data, category: 'inventory' })
+    const report = () => finance.getManagerExpenseReport(administrator, data.apartmentId, '2026-11')
+    expect((await report()).lines).toMatchObject([{ category: 'inventory', amountEur: data.amountEur }])
+    await finance.updateExpense(administrator, entry.id, { ...data, category: 'cleaning' })
+    await finance.updateExpense(administrator, entry.id, data)
+    expect(await finance.listExpenses(administrator, { from: data.occurredOn, to: data.occurredOn })).toMatchObject([{ category: 'cleaning' }])
+    expect((await report()).lines).toMatchObject([{ category: 'cleaning' }])
+  })
+
   it('allows own manual expense CRUD across all organization apartments and hides other authors and problem expenses', async () => {
     const f = await fixture(); const other = await fixture()
     const worker = { ...f.specialist, expensesEnabled: true }

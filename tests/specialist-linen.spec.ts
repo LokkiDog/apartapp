@@ -1,3 +1,4 @@
+import { canViewAllCleanings, isLinenSpecialist } from '../shared/utils/cleaning-access'
 import { getCrmNavigation } from '../src/shared/auth/navigation'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -53,7 +54,6 @@ describe('specialist and linen collection', () => {
     const taskService = readFileSync('server/modules/task/task.service.ts', 'utf8')
     const linenControl = readFileSync('src/entities/cleaning/ui/LinenStatusControl.vue', 'utf8')
     const styles = readFileSync('src/app/styles/main.css', 'utf8')
-    expect(service).toContain("else if (actor.roles.includes('specialist')) serialized = page.map")
     expect(service).toContain('linenCollected: cleaning.linenCollected')
     expect(work).toContain('allCleanings.value.filter(canCollectLinen)')
     expect(work).toContain("return isSpecialist.value && ['in_progress', 'completed'].includes(cleaning.status) && !cleaning.linenCollected")
@@ -143,4 +143,12 @@ describe('specialist and linen collection', () => {
     expect(work).toMatch(/v-if="!isSpecialist"\s+class="work-apartment-header__icon/)
     expect(work).not.toContain('</span>\n                ><span v-if="day.cleanings.some')
   })
+})
+
+it('restricts cleaners to assignments even with a secondary specialist role', () => {
+  expect(canViewAllCleanings(['cleaner'])).toBe(false)
+  expect(canViewAllCleanings(['specialist', 'cleaner'])).toBe(false)
+  expect(isLinenSpecialist(['cleaner', 'specialist'])).toBe(false)
+  expect(canViewAllCleanings(['specialist'])).toBe(true)
+  expect(canViewAllCleanings(['administrator', 'cleaner'])).toBe(true)
 })

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { stayCleaningHref, stayCleaningPresentation } from '../src/pages/calendar/model/stay-cleaning'
 
 describe('stay cleaning presentation', () => {
-  it('marks an unassigned stay and links to creation', () => {
+  it('marks an unassigned stay without a navigation target', () => {
     const stay = { id: 'stay-1', cleaning: null }
     expect(stayCleaningPresentation(stay)).toMatchObject({ icon: 'i-lucide-broom', label: 'Уборка не назначена' })
-    expect(stayCleaningHref(stay)).toBe('/work?stayId=stay-1')
+    expect(stayCleaningHref(stay)).toBeUndefined()
   })
 
   it('uses the cleaning status and links to the existing cleaning', () => {

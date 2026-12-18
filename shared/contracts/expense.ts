@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import { z } from 'zod'
+import { managerExpenseCategorySchema } from './report'
 
 const expenseAmountSchema = z.coerce.number().finite('Укажите сумму').positive('Сумма должна быть больше нуля').max(9_999_999_999.99)
   .transform(value => Number(new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)))
@@ -20,6 +21,7 @@ export const expenseAccessSettingsSchema = z.object({
 export const expenseInputSchema = z.object({
   apartmentId: z.uuid({ error: 'Выберите апартамент' }),
   occurredOn: z.iso.date(),
+  category: managerExpenseCategorySchema.optional(),
   amountEur: expenseAmountSchema,
   description: z.string().trim().min(1, 'Введите описание').max(200, 'Описание не должно превышать 200 символов')
 })

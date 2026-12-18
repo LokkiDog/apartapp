@@ -1,3 +1,4 @@
+import { canViewAllCleanings } from '../../../shared/utils/cleaning-access'
 import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { ApartmentPhotoSummary } from '@contracts/apartment-photos'
@@ -15,8 +16,7 @@ export async function requireCleaningPhotoApartment(actor: Actor, input: unknown
     columns: { apartmentId: true },
     with: { assignments: { columns: { cleanerId: true } } }
   })
-  const canView = cleaning && (actor.roles.includes('administrator')
-    || actor.roles.includes('specialist')
+  const canView = cleaning && (canViewAllCleanings(actor.roles)
     || cleaning.assignments.some(assignment => canAccessAssignedWork(actor, assignment.cleanerId)))
   if (!canView) throw createError({ statusCode: 404, statusMessage: 'Уборка не найдена' })
   return cleaning.apartmentId

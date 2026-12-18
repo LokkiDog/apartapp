@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Decimal from 'decimal.js'
-import { formatDate, useMoneyFormat } from '#fsd/shared/lib'
+import { formatDate, useExpenseCategories, useMoneyFormat } from '#fsd/shared/lib'
 import { createManagerExpenseCategoryVisibility, managerExpenseCategoryLines, visibleManagerExpenseCategories, type ManagerExpenseCategory as Category, type ManagerExpenseCategoryVisibility, type ManagerExpenseLine as Line } from '../model/manager-expense-report'
 import { useI18n } from 'vue-i18n'
 
@@ -15,7 +15,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const { currencySymbol, formatMoney } = useMoneyFormat()
-const labels = computed<Record<Category, string>>(() => ({ cleaning: t('work.cleanings'), inventory: t('reports.procurement'), task: t('work.tasks'), other: t('reports.finance') }))
+const { labels } = useExpenseCategories()
 const categories = computed(() => visibleManagerExpenseCategories(props.categoryVisibility, props.editable))
 const managerPresentation = computed(() => !props.editable && !props.embedded)
 function categoryLines(category: Category) { return managerExpenseCategoryLines(props.lines, category) }
@@ -72,7 +72,10 @@ function clearZeroAmount(event: FocusEvent) {
               <UInput class="w-full" :model-value="line.amountEur" type="number" step="0.01" @focus="clearZeroAmount" @update:model-value="value => emit('update', line.id, { amountEur: Number(value) || 0 })">
                 <template #trailing><span class="text-sm text-[var(--color-muted)]">{{ currencySymbol }}</span></template>
               </UInput>
-              <div class="manager-expense-editor__actions flex gap-1"><UButton type="submit" color="neutral" variant="ghost" icon="i-lucide-check" :aria-label="t('common.save')" class="min-h-11 min-w-11" /><UButton type="button" color="error" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('common.delete')" class="min-h-11 min-w-11" @click="emit('remove', line.id)" /></div>
+              <div class="manager-expense-editor__actions flex gap-2">
+                <UButton type="button" color="error" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('common.delete')" class="min-h-11 min-w-11" @click="emit('remove', line.id)" />
+                <UButton type="submit" color="primary" variant="solid" icon="i-lucide-check" :aria-label="t('common.save')" class="size-11 justify-center" />
+              </div>
             </form>
             <div
               v-else
@@ -233,7 +236,7 @@ function clearZeroAmount(event: FocusEvent) {
 }
 
 .manager-expense-editor__actions {
-  justify-self: end;
+  justify-content: space-between;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -318,6 +321,10 @@ function clearZeroAmount(event: FocusEvent) {
   .manager-expense-editor__description,
   .manager-expense-editor__actions {
     grid-column: auto;
+  }
+
+  .manager-expense-editor__actions {
+    justify-self: end;
   }
 }
 </style>

@@ -9,7 +9,8 @@ const props = withDefaults(defineProps<{
   startLabel?: string
   endLabel?: string
   applyLabel?: string
-  presets?: { label: string; start: string; end: string }[]
+  presets?: { label: string; title?: string; start: string; end: string }[]
+  compactPresets?: boolean
   disabled?: boolean
   required?: boolean
   isDateDisabled?: (date: DateValue) => boolean
@@ -171,7 +172,7 @@ function apply() {
             </template>
           </span>
         </div>
-        <div v-if="presets?.length" class="mt-2 flex flex-wrap gap-1.5">
+        <div v-if="presets?.length" class="mt-2 flex" :class="compactPresets ? 'flex-nowrap gap-1' : 'flex-wrap gap-1.5'">
           <UButton
             v-for="preset in presets"
             :key="preset.label"
@@ -180,7 +181,9 @@ function apply() {
             variant="soft"
             size="xs"
             :aria-pressed="selectedStart === preset.start && selectedEnd === preset.end"
-            class="min-h-8 justify-center px-2.5"
+            :title="preset.title"
+            :aria-label="preset.title"
+            :class="compactPresets ? 'min-h-11 min-w-11 grow justify-center whitespace-nowrap px-1 sm:min-h-8' : 'min-h-8 justify-center px-2.5'"
             @click="selectPreset(preset)"
           >{{ preset.label }}</UButton>
         </div>

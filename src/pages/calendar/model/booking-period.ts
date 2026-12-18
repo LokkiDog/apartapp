@@ -8,15 +8,7 @@ export const bookingPeriodSchema = z.object({
 
 export type BookingPeriod = z.infer<typeof bookingPeriodSchema>
 
-export function currentBookingPeriod(today: string, months: 1 | 3 | 12): BookingPeriod {
-  const date = parseDate(today)
-  const firstMonth = Math.floor((date.month - 1) / months) * months + 1
-  const start = date.set({ month: firstMonth, day: 1 })
-  return {
-    start: start.toString(),
-    end: start.add({ months }).subtract({ days: 1 }).toString()
-  }
-}
+export { currentCalendarPeriod as currentBookingPeriod } from '#fsd/shared/lib'
 
 export function bookingPeriodQuery(period: BookingPeriod) {
   return { from: period.start, to: parseDate(period.end).add({ days: 1 }).toString() }
